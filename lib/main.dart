@@ -44,14 +44,6 @@ class _MMSAppState extends State<MMSApp> {
   @override Widget build(BuildContext context)=>MaterialApp(title:'MMS',debugShowCheckedModeBanner:false,theme:_buildTheme(),home:Home(onToggleTheme:cycleTheme,themeName:themeNames[themeIndex]));
 }
 
-class PullThemeRope extends StatefulWidget { final VoidCallback onPull; const PullThemeRope({super.key,required this.onPull}); @override State<PullThemeRope> createState()=>_PullThemeRopeState(); }
-class _PullThemeRopeState extends State<PullThemeRope> with SingleTickerProviderStateMixin {
-  late final AnimationController controller=AnimationController(vsync:this,duration:const Duration(milliseconds:260)); double drag=0;
-  @override void dispose(){controller.dispose();super.dispose();}
-  void pull(){if(controller.isAnimating)return;controller.forward(from:0).then((_){if(mounted)controller.reverse();});widget.onPull();}
-  @override Widget build(BuildContext context)=>GestureDetector(behavior:HitTestBehavior.translucent,onVerticalDragUpdate:(d)=>setState(()=>drag=(drag+d.delta.dy).clamp(0,42).toDouble()),onVerticalDragEnd:(d){if(drag>12)pull();setState(()=>drag=0);},onTap:pull,child:AnimatedBuilder(animation:controller,builder:(context,child){final extra=drag+controller.value*8;return Transform.translate(offset:Offset(0,extra),child:Container(width:34,height:104+extra,alignment:Alignment.topCenter,child:Column(children:[Container(width:2,height:65,color:Theme.of(context).colorScheme.primary.withOpacity(.75)),Container(width:17,height:17,decoration:BoxDecoration(shape:BoxShape.circle,gradient:LinearGradient(colors:[Theme.of(context).colorScheme.primary,Theme.of(context).colorScheme.secondary]),boxShadow:[BoxShadow(color:Theme.of(context).colorScheme.primary.withOpacity(.45),blurRadius:9,spreadRadius:1)])),const SizedBox(height:3),Icon(Icons.lightbulb_outline_rounded,size:17,color:Theme.of(context).colorScheme.primary)])));}));
-}
-
 class Home extends StatefulWidget { final VoidCallback onToggleTheme; final String themeName; const Home({super.key,required this.onToggleTheme,required this.themeName}); @override State<Home> createState()=>_HomeState(); }
 class _HomeState extends State<Home> {
   DateTime selected = DateTime.now();
@@ -66,7 +58,7 @@ class _HomeState extends State<Home> {
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
-  ), Positioned(right:5,top:MediaQuery.of(context).padding.top+105,child:PullThemeRope(onPull:widget.onToggleTheme))]);
+  )]);
   Future<void> _exportBackup() async {
     try {
       final path = await Store.instance.createBackupFile();
@@ -1268,10 +1260,10 @@ class MealCalcPage extends StatefulWidget {
   @override State<MealCalcPage> createState() => _MealCalcPageState();
 }
 class _MealCalcPageState extends State<MealCalcPage> {
-  int? memberId; late String date; final amountCtl = TextEditingController(); bool saving = false;
-  @override void initState() { super.initState(); date = _defaultDate(widget.month); _setDefaultMember(); }
+  int? memberId; final amountCtl = TextEditingController(); bool saving = false;
+  @override void initState() { super.initState(); _setDefaultMember(); }
   void _setDefaultMember() { if (memberId == null && widget.members.isNotEmpty) memberId = widget.members.first['id'] as int; }
-  @override void didUpdateWidget(covariant MealCalcPage oldWidget) { super.didUpdateWidget(oldWidget); if (oldWidget.month != widget.month) date = _defaultDate(widget.month); if (!widget.members.any((m) => m['id'] == memberId)) memberId = widget.members.isEmpty ? null : widget.members.first['id'] as int; }
+  @override void didUpdateWidget(covariant MealCalcPage oldWidget) { super.didUpdateWidget(oldWidget); if (!widget.members.any((m) => m['id'] == memberId)) memberId = widget.members.isEmpty ? null : widget.members.first['id'] as int; }
   @override void dispose() { amountCtl.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
     Text('Meal Calc', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
@@ -1279,8 +1271,6 @@ class _MealCalcPageState extends State<MealCalcPage> {
     const Text('Add any custom meal quantity directly to the selected member’s monthly meal total.'),
     const SizedBox(height: 18),
     DropdownButtonFormField<int>(value: widget.members.any((m) => m['id'] == memberId) ? memberId : null, decoration: const InputDecoration(labelText: 'Select member'), items: widget.members.map((m) => DropdownMenuItem<int>(value: m['id'] as int, child: Text(m['name'].toString()))).toList(), onChanged: (v) => setState(() => memberId = v)),
-    const SizedBox(height: 12),
-    _DateField(month: widget.month, value: date, onChanged: (v) => setState(() => date = v)),
     const SizedBox(height: 12),
     TextField(controller: amountCtl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))], decoration: const InputDecoration(labelText: 'Meal quantity', hintText: 'Example: 2.5 or 7')),
     const SizedBox(height: 14),
@@ -1294,7 +1284,8 @@ class _MealCalcPageState extends State<MealCalcPage> {
     try {
       final current = await Store.instance.memberMealTotal(widget.month, memberId!);
       if (current + amount > 70.0001) { if (mounted) toast(context, 'This member would exceed the 70-meal monthly limit.'); return; }
-      await Store.instance.addEntry(widget.month, 'meal', 'Meal Calc', amount, date, memberId: memberId);
+      // Store as a monthly adjustment on day 1, but exclude it from daily Lunch/Dinner cells.
+      await Store.instance.addEntry(widget.month, 'meal', 'Meal Calc', amount, '${widget.month}-01', memberId: memberId);
       amountCtl.clear(); widget.onRefresh(); if (mounted) toast(context, 'Meals added to the member total.');
     } finally { if (mounted) setState(() => saving = false); }
   }
@@ -1340,12 +1331,13 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   final monthDays=DateTime(selected.year,selected.month+1,0).day;
 
   // Keep Lunch and Dinner separate for every member and date.
-  // Meal Calc entries follow the existing report convention and are counted
-  // under Dinner. TM is the combined Lunch + Dinner total.
+  // Meal Calc entries are monthly-only adjustments: include them in TM,
+  // but never assign them to a dated Lunch or Dinner cell.
   final lunchAmounts=<String,double>{};
   final dinnerAmounts=<String,double>{};
   final lunchTotals=<int,double>{};
   final dinnerTotals=<int,double>{};
+  final calcTotals=<int,double>{};
 
   for(final entry in s.entries.where((e)=>e['kind']=='meal')){
     final id=entry['member_id'] as int?;
@@ -1362,10 +1354,15 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     final title=entry['title'].toString();
     final key='$id|${parsedDate.day}';
 
+    if(title=='Meal Calc'){
+      calcTotals[id]=(calcTotals[id]??0)+amount;
+      continue; // monthly total only; never place this adjustment on a calendar day
+    }
+
     if(title=='Lunch'){
       lunchAmounts[key]=(lunchAmounts[key]??0)+amount;
       lunchTotals[id]=(lunchTotals[id]??0)+amount;
-    } else if(title=='Dinner' || title=='Meal Calc'){
+    } else if(title=='Dinner'){
       dinnerAmounts[key]=(dinnerAmounts[key]??0)+amount;
       dinnerTotals[id]=(dinnerTotals[id]??0)+amount;
     }
@@ -1390,13 +1387,27 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       dataTable(['Date','Purchaser','Description','Amount'],baz.map((e)=>[dateText(e['date']),pdfText((e['purchaser']??'').toString()),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{3}),
       heading('EXTRAS / BIBID DETAILS'),
       dataTable(['Date','Item','Amount'],extras.map((e)=>[dateText(e['date']),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{2}),
-      heading('MONTHLY SETTLEMENT'),
-      dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance'],rows.map((r)=>[pdfText(r.name),pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(),boldColumns:{1,3,4,5}),
-      pw.SizedBox(height:10),
-      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:PdfColors.grey100,borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Calculation notes',style:pw.TextStyle(fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey800))]) )
     ]
   ));
 
+
+  // Monthly settlement is intentionally placed on its own dedicated PDF page.
+  doc.addPage(pw.Page(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(32, 38, 32, 38),
+    build: (ctx) => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Text('MONTHLY SETTLEMENT', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: accent)),
+        pw.SizedBox(height: 5),
+        pw.Text(fmt, style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+        pw.SizedBox(height: 18),
+        dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance'], rows.map((r)=>[pdfText(r.name),pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(), boldColumns:{1,3,4,5}),
+        pw.SizedBox(height: 16),
+        pw.Container(width: double.infinity, padding: const pw.EdgeInsets.all(12), decoration: pw.BoxDecoration(color: PdfColors.grey100, borderRadius: pw.BorderRadius.circular(6)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('Calculation notes', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 5), pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800))])),
+      ],
+    ),
+  ));
 
   // Landscape monthly matrix matching the reference layout:
   // Member | Meal | day numbers ... | TM
@@ -1455,13 +1466,13 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       gridCell('Lunch'),
       for (var day = 1; day <= monthDays; day++)
         gridCell(mealValue(lunchAmounts['$memberId|$day'] ?? 0)),
-      gridCell(mealValue(lunchTotals[memberId] ?? 0), bold: true),
+      gridCell(mealValue((lunchTotals[memberId] ?? 0) + (dinnerTotals[memberId] ?? 0) + (calcTotals[memberId] ?? 0)), bold: true),
     ];
     final dinnerCells = <pw.Widget>[
       gridCell('Dinner'),
       for (var day = 1; day <= monthDays; day++)
         gridCell(mealValue(dinnerAmounts['$memberId|$day'] ?? 0)),
-      // TM is the combined Lunch + Dinner total, shown once per member.
+      // TM is displayed once in the upper cell and visually belongs to this two-row member block.
       gridCell(''),
     ];
 
