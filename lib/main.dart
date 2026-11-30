@@ -598,7 +598,7 @@ class _MealsPageState extends State<MealsPage> {
         Row(children: [
           Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 1)), icon: const Icon(Icons.select_all), label: const Text('Select All 1'))),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 0)), icon: const Icon(Icons.clear_all), label: const Text('Clear All 0')),
+          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 0)), icon: const Icon(Icons.clear_all), label: const Text('Clear All 0'))),
         ]),
         const SizedBox(height: 10),
         if (widget.members.isEmpty) const _Empty('Add members first in the Members section.'),
@@ -630,21 +630,16 @@ class _MealsPageState extends State<MealsPage> {
     if (widget.members.isEmpty) return const _Empty('No members to show.');
     final first = DateTime.parse('${widget.month}-01');
     final days = DateTime(first.year, first.month + 1, 0).day;
-    final amounts = <String, double>{};
-    final sessionAmounts = <String, double>{};
-    final totals = <int, double>{};
+    final amounts = <String, double>{}; final totals = <int, double>{};
     for (final e in rows) {
       final id = e['member_id'] as int?; if (id == null) continue;
       final day = DateTime.parse(e['date'].toString()).day;
       final title = e['title'].toString(); final value = (e['amount'] as num).toDouble();
       totals[id] = (totals[id] ?? 0) + value;
-      if (title == 'Lunch' || title == 'Dinner') {
-        final key = '$id|$title|$day';
-        sessionAmounts[key] = (sessionAmounts[key] ?? 0) + value;
-        amounts[key] = (amounts[key] ?? 0) + value;
-      } else if (title == 'Meal Calc') {
-        final key = '$id|Dinner|$day';
-        amounts[key] = (amounts[key] ?? 0) + value;
+      // Meal Calc is included in the day's visible total on the Dinner line.
+      final line = title == 'Lunch' ? 'Lunch' : 'Dinner';
+      if (title == 'Lunch' || title == 'Dinner' || title == 'Meal Calc') {
+        final key = '$id|$line|$day'; amounts[key] = (amounts[key] ?? 0) + value;
       }
     }
     String display(double v) => v == 0 ? '' : v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
@@ -654,26 +649,13 @@ class _MealsPageState extends State<MealsPage> {
       for (var d = 1; d <= days; d++) DataColumn(label: Text('$d', style: bold)),
       DataColumn(label: Text('TM', style: bold)),
     ];
-    DataCell mealCell(Map<String, dynamic> member, String type, int day) {
-      final id = member['id'] as int;
-      return DataCell(
-        Text(display(amounts['$id|$type|$day'] ?? 0), style: bold),
-        onTap: () => _editDailyMeal(
-          rows: rows,
-          member: member,
-          day: day,
-          session: type,
-          currentSessionAmount: sessionAmounts['$id|$type|$day'] ?? 0,
-        ),
-      );
-    }
     final dataRows = <DataRow>[];
     for (final member in widget.members) {
       final id = member['id'] as int;
       for (final type in ['Lunch', 'Dinner']) {
         dataRows.add(DataRow(cells: [
           DataCell(Text(type == 'Lunch' ? member['name'].toString() : '', style: bold)),
-          for (var d = 1; d <= days; d++) mealCell(member, type, d),
+          for (var d = 1; d <= days; d++) DataCell(Text(display(amounts['$id|$type|$d'] ?? 0), style: bold)),
           DataCell(Text(type == 'Lunch' ? display(totals[id] ?? 0) : '', style: bold)),
         ]));
       }
@@ -682,68 +664,6 @@ class _MealsPageState extends State<MealsPage> {
       columnSpacing: 14, headingRowHeight: 44, dataRowMinHeight: 38, dataRowMaxHeight: 42,
       headingTextStyle: bold, columns: columns, rows: dataRows,
     ));
-  }
-
-  Future<void> _editDailyMeal({
-    required List<Map<String, dynamic>> rows,
-    required Map<String, dynamic> member,
-    required int day,
-    required String session,
-    required double currentSessionAmount,
-  }) async {
-    final id = member['id'] as int;
-    final dateValue = '${widget.month}-${day.toString().padLeft(2, '0')}';
-    final controller = TextEditingController(
-      text: currentSessionAmount.toStringAsFixed(
-        currentSessionAmount % 1 == 0 ? 0 : 1,
-      ),
-    );
-    final updated = await showDialog<double?>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Correct $session meals'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${member['name']} · ${dateText(dateValue)}'),
-            const SizedBox(height: 10),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]+'))],
-              decoration: const InputDecoration(labelText: 'Correct meal quantity', hintText: 'Enter 0 to remove'),
-            ),
-            const SizedBox(height: 8),
-            const Text('This edits the Lunch or Dinner session only. Meal Calc entries stay unchanged.'),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(dialogContext, -1), child: const Text('Reset to 0')),
-          FilledButton(onPressed: () {
-            final value = double.tryParse(controller.text.trim());
-            if (value == null || value < 0) return;
-            Navigator.pop(dialogContext, value);
-          }, child: const Text('Save')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (updated == null || !mounted) return;
-    final newAmount = updated == -1 ? 0.0 : updated;
-    final currentMemberTotal = rows
-        .where((e) => e['member_id'] == id)
-        .fold<double>(0, (sum, e) => sum + (e['amount'] as num).toDouble());
-    if (currentMemberTotal - currentSessionAmount + newAmount > 70.0001) {
-      toast(context, 'This correction would exceed the 70-meal monthly limit.');
-      return;
-    }
-    await Store.instance.saveMealSession(widget.month, dateValue, session, {id: newAmount});
-    widget.onRefresh();
-    if (mounted) setState(() {});
-    if (mounted) toast(context, newAmount == 0 ? '$session meals reset to 0.' : '$session meals updated.');
   }
 
   Future<void> _save(List<Map<String, dynamic>> rows, Map<String, Map<int, double>> existing) async {
@@ -789,57 +709,7 @@ class _MealCalcPageState extends State<MealCalcPage> {
     TextField(controller: amountCtl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))], decoration: const InputDecoration(labelText: 'Meal quantity', hintText: 'Example: 2.5 or 7')),
     const SizedBox(height: 14),
     FilledButton.icon(onPressed: saving || widget.members.isEmpty ? null : _add, icon: const Icon(Icons.add), label: const Text('Add to total meals')),
-    const SizedBox(height: 24),
-    Text('Meal Calc history', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-    const SizedBox(height: 8),
-    FutureBuilder<List<Map<String, dynamic>>>(
-      future: Store.instance.entries(widget.month, 'meal'),
-      builder: (context, snapshot) {
-        final history = (snapshot.data ?? []).where((e) => e['title'] == 'Meal Calc').toList();
-        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (history.isEmpty) return const _Empty('No Meal Calc entries yet.');
-        String nameFor(dynamic id) {
-          final found = widget.members.where((m) => m['id'] == id).toList();
-          return found.isEmpty ? 'Removed member' : found.first['name'].toString();
-        }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columns: const [
-              DataColumn(label: Text('Date')),
-              DataColumn(label: Text('Member')),
-              DataColumn(label: Text('Meals')),
-              DataColumn(label: Text('Action')),
-            ],
-            rows: history.map((entry) => DataRow(cells: [
-              DataCell(Text(dateText(entry['date'].toString()))),
-              DataCell(Text(nameFor(entry['member_id']))),
-              DataCell(Text((entry['amount'] as num).toDouble().toStringAsFixed((entry['amount'] as num).toDouble() % 1 == 0 ? 0 : 1))),
-              DataCell(IconButton(
-                tooltip: 'Delete Meal Calc entry',
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                onPressed: () => _deleteCalcEntry(entry),
-              )),
-            ])).toList(),
-          ),
-        );
-      },
-    ),
   ]);
-
-  Future<void> _deleteCalcEntry(Map<String, dynamic> entry) async {
-    final member = widget.members.where((m) => m['id'] == entry['member_id']).toList();
-    final name = member.isEmpty ? 'this member' : member.first['name'].toString();
-    final ok = await confirm(
-      context,
-      'Delete Meal Calc entry?',
-      'Remove ${entry['amount']} meals for $name on ${dateText(entry['date'].toString())}? The member total will be recalculated.',
-    );
-    if (!ok) return;
-    await Store.instance.deleteEntry(entry['id'] as int);
-    widget.onRefresh();
-    if (mounted) setState(() {});
-  }
   Future<void> _add() async {
     final amount = double.tryParse(amountCtl.text.trim());
     if (memberId == null) { toast(context, 'Select a member first.'); return; }
