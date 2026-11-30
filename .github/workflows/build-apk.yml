@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build MMS Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -19,40 +19,53 @@ jobs:
         uses: actions/checkout@v4
 
       # 2. Setup Java
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       # 3. Setup Flutter
-      - name: Set up Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 4. Install dependencies
+      # 4. Generate missing Android project
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name mms .
+
+      # 5. Set application name
+      - name: Set app display name
+        run: |
+          sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
+
+      # 6. Install dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 5. Format Dart files
+      # 7. Format Dart files
       - name: Format Dart files
         run: dart format .
 
-      # 6. Analyze project
+      # 8. Analyze project
       - name: Analyze project
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # 7. Run tests
+      # 9. Run tests
       - name: Run tests
         run: flutter test
 
-      # 8. Build release APK
+      # 10. Clean previous build
+      - name: Clean Flutter build
+        run: flutter clean
+
+      # 11. Build release APK
       - name: Build release APK
         run: flutter build apk --release
 
-      # 9. Upload APK
+      # 12. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
