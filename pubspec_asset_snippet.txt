@@ -1,0 +1,6 @@
+The MMS logo asset is already declared in pubspec.yaml:
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/mms_logo.png
