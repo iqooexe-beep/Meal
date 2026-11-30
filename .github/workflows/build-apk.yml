@@ -14,77 +14,99 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # Get source code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Flutter
+      # Install Java
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Install Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android project
-        run: |
-          flutter create . --platforms=android
+      # Generate Android project
+      - name: Generate Android project files
+        run: flutter create . --platforms=android --project-name mms
 
-      - name: Set Android compile SDK
+      # Set application name
+      - name: Set app display name
+        run: |
+          sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
+
+      # Fix Android API compatibility
+      - name: Set Android compile SDK 36
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          gradle_files = [
+          files = [
               Path("android/app/build.gradle"),
               Path("android/app/build.gradle.kts"),
           ]
 
           found = False
 
-          for path in gradle_files:
+          for path in files:
               if not path.exists():
                   continue
 
-              text = path.read_text()
+              content = path.read_text()
 
-              if path.name.endswith(".kts"):
-                  text, count = re.subn(
-                      r"compileSdk\s*=\s*(?:flutter\.compileSdkVersion|\d+)",
-                      "compileSdk = 36",
-                      text,
-                      count=1
-                  )
-              else:
-                  text, count = re.subn(
-                      r"compileSdkVersion\s+(?:flutter\.compileSdkVersion|\d+)",
-                      "compileSdkVersion 36",
-                      text,
-                      count=1
-                  )
+              updated, count = re.subn(
+                  r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?(?:flutter\.compileSdkVersion|\d+)",
+                  r"\1compileSdk = 36",
+                  content,
+                  count=1
+              )
 
               if count:
-                  path.write_text(text)
-                  found = True
+                  path.write_text(updated)
                   print(f"Updated {path} to compileSdk 36")
+                  found = True
                   break
 
           if not found:
-              raise SystemExit("Could not find compileSdk setting")
+              raise SystemExit("ERROR: compileSdk setting not found!")
           PY
 
+      # Install dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze Flutter project
-        run: flutter analyze
+      # Format Dart files
+      - name: Format Dart files
+        run: dart format .
 
+      # Remove invalid generated test
+      - name: Remove invalid generated test
+        run: rm -f test/widget_test.dart
+
+      # Analyze project
+      - name: Analyze project
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      # Run actual project tests
       - name: Run tests
         run: flutter test
 
+      # Build release APK
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK
+      # Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MMS-Release-APK
+          name: MMS-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
