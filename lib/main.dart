@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:excel/excel.dart' hide Border;
+import 'package:excel/excel.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,8 +42,8 @@ class _HomeState extends State<Home> {
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:Row(children:[Image.asset('assets/mms_logo.png',height:32,width:32,errorBuilder:(_,__,___)=>const Icon(Icons.restaurant_menu)),const SizedBox(width:9),Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700))]), actions:[IconButton(tooltip:'Toggle theme',onPressed:widget.onToggleTheme,icon:const Icon(Icons.contrast)),TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
-    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i]))]),
+    appBar:AppBar(title:Row(children:[Image.asset('assets/mms_logo.png',height:32,width:32,errorBuilder:(_,__,___)=>const Icon(Icons.restaurant_menu)),const SizedBox(width:9),Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700))]), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
+    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,12),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   );
@@ -68,15 +68,464 @@ class Dashboard extends StatelessWidget {
 class MembersPage extends StatefulWidget { final String month; final VoidCallback onRefresh; const MembersPage({super.key,required this.month,required this.onRefresh}); @override State<MembersPage> createState()=>_MembersPageState(); }
 class _MembersPageState extends State<MembersPage>{final ctl=TextEditingController();@override void dispose(){ctl.dispose();super.dispose();}@override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:Store.instance.members(widget.month),builder:(c,s){final rows=s.data??[];return ListView(padding:const EdgeInsets.all(16),children:[Row(children:[Expanded(child:TextField(controller:ctl,decoration:const InputDecoration(labelText:'Member name',prefixIcon:Icon(Icons.person_add_alt_1)),textCapitalization:TextCapitalization.words,onSubmitted:(_)=>add())),const SizedBox(width:8),FilledButton(onPressed:add,child:const Text('Add'))]),const SizedBox(height:16),Text('${rows.length} members',style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:8),if(rows.isEmpty)const _Empty('No members yet. Add your first member.'),...rows.map((r)=>Card(child:ListTile(onTap:()=>profile(r),leading:CircleAvatar(child:Text(r['name'].toString().isEmpty?'?':r['name'].toString()[0].toUpperCase())),title:Text(r['name']),subtitle:const Text('Tap to view monthly profile'),trailing:Wrap(spacing:0,children:[IconButton(tooltip:'Edit member',icon:const Icon(Icons.edit_outlined),onPressed:()=>edit(r)),IconButton(tooltip:'Delete member',icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()async{final ok=await confirm(context,'Remove member?','This also deletes this member’s deposits and meal entries for this month.');if(ok){await Store.instance.deleteMember(r['id']);widget.onRefresh();setState((){});}})]))))]);});Future<void> add()async{if(ctl.text.trim().isEmpty)return;await Store.instance.addMember(widget.month,ctl.text);ctl.clear();widget.onRefresh();setState((){});}Future<void> edit(Map<String,dynamic> row)async{final c=TextEditingController(text:row['name'].toString());final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Edit member'),content:TextField(controller:c,autofocus:true,decoration:const InputDecoration(labelText:'Member name')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));if(ok==true&&c.text.trim().isNotEmpty){await Store.instance.updateMember(row['id'],c.text);widget.onRefresh();setState((){});}c.dispose();}Future<void> profile(Map<String,dynamic> row)async{final all=await Store.instance.entries(widget.month);final id=row['id'] as int;final mine=all.where((e)=>e['member_id']==id).toList();final deposits=mine.where((e)=>e['kind']=='deposit').fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());final meals=mine.where((e)=>e['kind']=='meal').fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());if(!mounted)return;showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(row['name'].toString()),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Monthly meals: ${meals.toStringAsFixed(1)}'),Text('Total deposits: ${money(deposits)}'),const Divider(),Text('Transactions: ${mine.length}'),...mine.take(8).map((e)=>Text('${dateText(e['date'])} · ${e['kind']} · ${e['amount']}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Close'))]));}}
 
-class EntryPage extends StatefulWidget {final String month,kind,title;final List<Map<String,dynamic>>? members;final VoidCallback onRefresh;const EntryPage({super.key,required this.month,required this.kind,required this.title,required this.onRefresh,this.members});@override State<EntryPage> createState()=>_EntryPageState();}
-class _EntryPageState extends State<EntryPage>{final titleCtl=TextEditingController(),amountCtl=TextEditingController(),purchaserCtl=TextEditingController();late String date;int? member;@override void initState(){super.initState();date=_defaultDate(widget.month);}@override void didUpdateWidget(covariant EntryPage oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.month!=widget.month){date=_defaultDate(widget.month);member=null;}}@override void dispose(){titleCtl.dispose();amountCtl.dispose();purchaserCtl.dispose();super.dispose();}
-@override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:Store.instance.entries(widget.month,widget.kind),builder:(c,s){final rows=s.data??[];final members=widget.members??[];return ListView(padding:const EdgeInsets.all(16),children:[if(widget.kind=='deposit')DropdownButtonFormField<int>(value:member,decoration:const InputDecoration(labelText:'Member',border:OutlineInputBorder()),items:members.map((m)=>DropdownMenuItem(value:m['id'] as int,child:Text(m['name']))).toList(),onChanged:(v)=>setState(()=>member=v)),if(widget.kind!='deposit')TextField(controller:titleCtl,decoration:InputDecoration(labelText:widget.kind=='bazar'?'Bazar description':'Extra item (e.g. Harpic, Gas cylinder)',border:const OutlineInputBorder())),if(widget.kind=='bazar')Padding(padding:const EdgeInsets.only(top:10),child:TextField(controller:purchaserCtl,decoration:const InputDecoration(labelText:'Purchaser',border:OutlineInputBorder(),prefixIcon:Icon(Icons.person_outline)))),if(widget.kind=='deposit'&&members.isEmpty)const Padding(padding:EdgeInsets.only(bottom:10),child:Text('Add members first in the Members section.')),const SizedBox(height:10),TextField(controller:amountCtl,keyboardType:const TextInputType.numberWithOptions(decimal:true),inputFormatters:[FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],decoration:const InputDecoration(labelText:'Amount (৳)',border:OutlineInputBorder())),const SizedBox(height:10),_DateField(month:widget.month,value:date,onChanged:(v)=>setState(()=>date=v)),const SizedBox(height:10),FilledButton.icon(onPressed:()=>add(members),icon:const Icon(Icons.add),label:Text('Add ${widget.title} entry')),const Divider(height:28),Text('Total: ${money(rows.fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble()))}',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),if(widget.kind=='deposit')... [const SizedBox(height:18),Text('Individual total deposits',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),...members.map((m){final memberTotal=rows.where((e)=>e['member_id']==m['id']).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());return Card(child:ListTile(title:Text(m['name']),subtitle:const Text('Total deposited this month'),trailing:Text(money(memberTotal),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))));})],const SizedBox(height:8),if(rows.isEmpty)const _Empty('No entries for this month.'),...rows.map((e){final m=members.where((x)=>x['id']==e['member_id']).toList();return Card(child:ListTile(leading:CircleAvatar(child:Icon(widget.kind=='deposit'?Icons.payments:widget.kind=='bazar'?Icons.shopping_basket:Icons.receipt_long)),title:Text(widget.kind=='deposit'?(m.isEmpty?'Member removed':m.first['name']):e['title']),subtitle:Text(widget.kind=='bazar'?'${e['purchaser']??''} · ${dateText(e['date'])}':dateText(e['date'])),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(e['amount']),style:const TextStyle(fontWeight:FontWeight.bold)),IconButton(tooltip:'Edit',icon:const Icon(Icons.edit_outlined),onPressed:()=>edit(e)),IconButton(icon:const Icon(Icons.delete_outline,color:Colors.red),onPressed:()async{if(await confirm(context,'Delete entry?','This entry will be permanently deleted.')){await Store.instance.deleteEntry(e['id']);widget.onRefresh();setState((){});}})]) ));})]);});
-Future<void> edit(Map<String,dynamic> e)async{final title=TextEditingController(text:e['title'].toString()),amount=TextEditingController(text:(e['amount'] as num).toString()),purchaser=TextEditingController(text:(e['purchaser']??'').toString());String picked=e['date'].toString();final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(title:Text('Edit ${widget.title}'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[if(widget.kind!='deposit')TextField(controller:title,decoration:const InputDecoration(labelText:'Description')),if(widget.kind=='bazar')TextField(controller:purchaser,decoration:const InputDecoration(labelText:'Purchaser')),TextField(controller:amount,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Amount')),TextButton.icon(onPressed:()async{final d=await showDatePicker(context:ctx,initialDate:DateTime.parse(picked),firstDate:DateTime.parse('${widget.month}-01'),lastDate:DateTime(DateTime.parse('${widget.month}-01').year,DateTime.parse('${widget.month}-01').month+1,0));if(d!=null)setDialog(()=>picked=DateFormat('yyyy-MM-dd').format(d));},icon:const Icon(Icons.calendar_month),label:Text(dateText(picked)))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))])));final value=double.tryParse(amount.text);if(ok==true&&value!=null&&value>0){await Store.instance.updateEntry(e['id'],widget.kind=='deposit'?'Deposit':title.text,value,picked,purchaser:purchaser.text);widget.onRefresh();setState((){});}title.dispose();amount.dispose();purchaser.dispose();}
-Future<void> add(List<Map<String,dynamic>> members)async{final amount=double.tryParse(amountCtl.text);if(amount==null||amount<=0){toast(context,'Enter a valid amount');return;}if(widget.kind=='deposit'&&(member==null||!members.any((m)=>m['id']==member))){toast(context,'Select a member');return;}if(widget.kind!='deposit'&&titleCtl.text.trim().isEmpty){toast(context,'Enter a description');return;}await Store.instance.addEntry(widget.month,widget.kind,widget.kind=='deposit'?'Deposit':titleCtl.text,amount,date,memberId:member,purchaser:purchaserCtl.text);amountCtl.clear();titleCtl.clear();purchaserCtl.clear();widget.onRefresh();setState((){});}}
+class EntryPage extends StatefulWidget {
+  final String month, kind, title;
+  final List<Map<String, dynamic>>? members;
+  final VoidCallback onRefresh;
+
+  const EntryPage({
+    super.key,
+    required this.month,
+    required this.kind,
+    required this.title,
+    required this.onRefresh,
+    this.members,
+  });
+
+  @override
+  State<EntryPage> createState() => _EntryPageState();
+}
+
+class _EntryPageState extends State<EntryPage> {
+  final titleCtl = TextEditingController();
+  final amountCtl = TextEditingController();
+  final purchaserCtl = TextEditingController();
+  late String date;
+  int? member;
+
+  @override
+  void initState() {
+    super.initState();
+    date = _defaultDate(widget.month);
+  }
+
+  @override
+  void didUpdateWidget(covariant EntryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.month != widget.month) {
+      date = _defaultDate(widget.month);
+      member = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    titleCtl.dispose();
+    amountCtl.dispose();
+    purchaserCtl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FutureBuilder<List<Map<String, dynamic>>>(
+        future: Store.instance.entries(widget.month, widget.kind),
+        builder: (context, snapshot) {
+          final rows = snapshot.data ?? [];
+          final members = widget.members ?? [];
+          final total = rows.fold<double>(
+            0,
+            (sum, row) => sum + (row['amount'] as num).toDouble(),
+          );
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                widget.kind == 'deposit'
+                    ? 'Deposit section'
+                    : widget.kind == 'bazar'
+                        ? 'Bazar section'
+                        : 'Extras section',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 12),
+              if (widget.kind == 'deposit')
+                DropdownButtonFormField<int>(
+                  value: member,
+                  decoration: const InputDecoration(
+                    labelText: 'Member',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: members
+                      .map((m) => DropdownMenuItem<int>(
+                            value: m['id'] as int,
+                            child: Text(m['name'].toString()),
+                          ))
+                      .toList(),
+                  onChanged: (value) => setState(() => member = value),
+                ),
+              if (widget.kind != 'deposit')
+                TextField(
+                  controller: titleCtl,
+                  decoration: InputDecoration(
+                    labelText: widget.kind == 'bazar'
+                        ? 'Bazar description'
+                        : 'Extra description',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              if (widget.kind == 'bazar')
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: TextField(
+                    controller: purchaserCtl,
+                    decoration: const InputDecoration(
+                      labelText: 'Purchaser',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  ),
+                ),
+              if (widget.kind == 'deposit' && members.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Add members first in the Members section.'),
+                ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: amountCtl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Amount (৳)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _DateField(
+                month: widget.month,
+                value: date,
+                onChanged: (value) => setState(() => date = value),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: () => add(members),
+                icon: const Icon(Icons.add),
+                label: Text('Add ${widget.title} entry'),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Total: ${money(total)}',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              if (widget.kind == 'deposit') ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Individual total deposit',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                if (members.isEmpty)
+                  const _Empty('No members to show.'),
+                if (members.isNotEmpty)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columns: const [
+                        DataColumn(label: Text('Member')),
+                        DataColumn(label: Text('Total deposit')),
+                      ],
+                      rows: members.map((m) {
+                        final memberTotal = rows
+                            .where((e) => e['member_id'] == m['id'])
+                            .fold<double>(
+                              0,
+                              (sum, e) =>
+                                  sum + (e['amount'] as num).toDouble(),
+                            );
+                        return DataRow(cells: [
+                          DataCell(Text(m['name'].toString())),
+                          DataCell(Text(
+                            money(memberTotal),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          )),
+                        ]);
+                      }).toList(),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 18),
+              Text(
+                widget.kind == 'deposit'
+                    ? 'Deposit history'
+                    : widget.kind == 'bazar'
+                        ? 'Bazar records'
+                        : 'Extras records',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              if (rows.isEmpty)
+                const _Empty('No entries for this month.'),
+              ...rows.map((entry) {
+                final matchingMember = members
+                    .where((m) => m['id'] == entry['member_id'])
+                    .toList();
+                final isDeposit = widget.kind == 'deposit';
+                final isBazar = widget.kind == 'bazar';
+                final primary = isDeposit
+                    ? (matchingMember.isEmpty
+                        ? 'Member removed'
+                        : matchingMember.first['name'].toString())
+                    : isBazar
+                        ? (entry['purchaser'] ?? '').toString().trim().isEmpty
+                            ? 'Purchaser not specified'
+                            : entry['purchaser'].toString()
+                        : entry['title'].toString();
+
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      child: Icon(
+                        isDeposit
+                            ? Icons.payments
+                            : isBazar
+                                ? Icons.shopping_basket
+                                : Icons.receipt_long,
+                      ),
+                    ),
+                    title: Text(primary),
+                    subtitle: Text(dateText(entry['date'].toString())),
+                    trailing: isDeposit
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                money(entry['amount']),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              IconButton(
+                                tooltip: 'Edit',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => edit(entry),
+                              ),
+                              IconButton(
+                                tooltip: 'Delete',
+                                icon: const Icon(Icons.delete_outline,
+                                    color: Colors.red),
+                                onPressed: () async {
+                                  if (await confirm(
+                                    context,
+                                    'Delete entry?',
+                                    'This entry will be permanently deleted.',
+                                  )) {
+                                    await Store.instance
+                                        .deleteEntry(entry['id']);
+                                    widget.onRefresh();
+                                    setState(() {});
+                                  }
+                                },
+                              ),
+                            ],
+                          )
+                        : null,
+                    onTap: isDeposit ? null : () => showEntryDetails(entry),
+                  ),
+                );
+              }),
+            ],
+          );
+        },
+      );
+
+  void showEntryDetails(Map<String, dynamic> entry) {
+    final isBazar = widget.kind == 'bazar';
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(isBazar ? 'Bazar details' : 'Extra details'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Date: ${dateText(entry['date'].toString())}'),
+            if (isBazar)
+              Text('Purchaser: ${(entry['purchaser'] ?? 'Not specified')}'),
+            const SizedBox(height: 10),
+            Text(
+              isBazar ? 'Description' : 'Item / Description',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(entry['title'].toString()),
+            const SizedBox(height: 10),
+            Text(
+              'Amount: ${money(entry['amount'])}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              edit(entry);
+            },
+            child: const Text('Edit'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              if (await confirm(
+                this.context,
+                'Delete entry?',
+                'This entry will be permanently deleted.',
+              )) {
+                await Store.instance.deleteEntry(entry['id']);
+                widget.onRefresh();
+                setState(() {});
+              }
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> edit(Map<String, dynamic> entry) async {
+    final title = TextEditingController(text: entry['title'].toString());
+    final amount = TextEditingController(
+      text: (entry['amount'] as num).toString(),
+    );
+    final purchaser = TextEditingController(
+      text: (entry['purchaser'] ?? '').toString(),
+    );
+    String picked = entry['date'].toString();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialog) => AlertDialog(
+          title: Text('Edit ${widget.title}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.kind != 'deposit')
+                  TextField(
+                    controller: title,
+                    decoration:
+                        const InputDecoration(labelText: 'Description'),
+                  ),
+                if (widget.kind == 'bazar')
+                  TextField(
+                    controller: purchaser,
+                    decoration:
+                        const InputDecoration(labelText: 'Purchaser'),
+                  ),
+                TextField(
+                  controller: amount,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Amount'),
+                ),
+                TextButton.icon(
+                  onPressed: () async {
+                    final first = DateTime.parse('${widget.month}-01');
+                    final last =
+                        DateTime(first.year, first.month + 1, 0);
+                    final selected = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: DateTime.parse(picked),
+                      firstDate: first,
+                      lastDate: last,
+                    );
+                    if (selected != null) {
+                      setDialog(() {
+                        picked = DateFormat('yyyy-MM-dd').format(selected);
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text(dateText(picked)),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final value = double.tryParse(amount.text);
+    if (ok == true && value != null && value > 0) {
+      await Store.instance.updateEntry(
+        entry['id'],
+        widget.kind == 'deposit' ? 'Deposit' : title.text,
+        value,
+        picked,
+        purchaser: purchaser.text,
+      );
+      widget.onRefresh();
+      setState(() {});
+    }
+    title.dispose();
+    amount.dispose();
+    purchaser.dispose();
+  }
+
+  Future<void> add(List<Map<String, dynamic>> members) async {
+    final amount = double.tryParse(amountCtl.text);
+    if (amount == null || amount <= 0) {
+      toast(context, 'Enter a valid amount');
+      return;
+    }
+    if (widget.kind == 'deposit' &&
+        (member == null || !members.any((m) => m['id'] == member))) {
+      toast(context, 'Select a member');
+      return;
+    }
+    if (widget.kind != 'deposit' && titleCtl.text.trim().isEmpty) {
+      toast(context, 'Enter a description');
+      return;
+    }
+
+    await Store.instance.addEntry(
+      widget.month,
+      widget.kind,
+      widget.kind == 'deposit' ? 'Deposit' : titleCtl.text,
+      amount,
+      date,
+      memberId: member,
+      purchaser: purchaserCtl.text,
+    );
+    amountCtl.clear();
+    titleCtl.clear();
+    purchaserCtl.clear();
+    widget.onRefresh();
+    setState(() {});
+  }
+}
 
 class MealsPage extends StatefulWidget{final String month;final List<Map<String,dynamic>> members;final VoidCallback onRefresh;const MealsPage({super.key,required this.month,required this.members,required this.onRefresh});@override State<MealsPage> createState()=>_MealsPageState();}
 class _MealsPageState extends State<MealsPage>{late String date;String session='Both';final Map<int,double> qty={};bool saving=false;@override void initState(){super.initState();date=_defaultDate(widget.month);_defaults();}void _defaults(){for(final m in widget.members){qty.putIfAbsent(m['id'] as int,()=>1);}}@override void didUpdateWidget(covariant MealsPage oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.month!=widget.month){date=_defaultDate(widget.month);qty.clear();_defaults();}}double _value(int id)=>qty[id]??1;void _change(int id,double d)=>setState(()=>qty[id]=((_value(id)+d).clamp(0,70)).toDouble());
-@override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:Store.instance.entries(widget.month,'meal'),builder:(c,s){final rows=s.data??[];final day=rows.where((e)=>e['date']==date).toList();final existing=<String,Map<int,double>>{'Lunch':{},'Dinner':{}};for(final e in day){final id=e['member_id'] as int?;if(id!=null){final k=e['title']=='Dinner'?'Dinner':'Lunch';existing[k]![id]=(e['amount'] as num).toDouble();}}return ListView(padding:const EdgeInsets.all(16),children:[Row(children:[Expanded(child:Text('Daily meal sheet',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold))),const SizedBox(width:8),_DateField(month:widget.month,value:date,onChanged:(v)=>setState(()=>date=v))]),const SizedBox(height:14),SegmentedButton<String>(segments:const [ButtonSegment(value:'Lunch',label:Text('Lunch'),icon:Icon(Icons.wb_sunny_outlined)),ButtonSegment(value:'Dinner',label:Text('Dinner'),icon:Icon(Icons.nightlight_outlined)),ButtonSegment(value:'Both',label:Text('Both'),icon:Icon(Icons.restaurant))],selected:{session},onSelectionChanged:(v)=>setState(()=>session=v.first)),const SizedBox(height:12),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>1)),icon:const Icon(Icons.select_all),label:const Text('Select All · 1'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>0)),icon:const Icon(Icons.clear_all),label:const Text('Clear All · 0')))]),const SizedBox(height:10),if(widget.members.isEmpty)const _Empty('Add members first in the Members section.'),...widget.members.map((m){final id=m['id'] as int;final q=_value(id);return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:Row(children:[CircleAvatar(child:Text(m['name'].toString().isEmpty?'?':m['name'].toString()[0].toUpperCase())),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['name'],style:const TextStyle(fontWeight:FontWeight.w600)),Text('Saved today: L ${existing['Lunch']![id]??0} · D ${existing['Dinner']![id]??0}',style:Theme.of(context).textTheme.bodySmall)])),IconButton(onPressed:()=>_change(id,-1),icon:const Icon(Icons.remove_circle_outline)),SizedBox(width:28,child:Text(q.toStringAsFixed(q%1==0?0:1),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),IconButton(onPressed:()=>_change(id,1),icon:const Icon(Icons.add_circle_outline))])));}),const SizedBox(height:12),FilledButton.icon(onPressed:saving||widget.members.isEmpty?null:()=>_save(rows,existing),icon:const Icon(Icons.save),label:Text(saving?'Saving...':'Save All')),const SizedBox(height:20),Text('Monthly meal totals',style:Theme.of(context).textTheme.titleLarge),...widget.members.map((m){final id=m['id'] as int;final total=rows.where((e)=>e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());return ListTile(title:Text(m['name']),subtitle:total>70?const Text('Over the 70-meal monthly limit — review existing entries',style:TextStyle(color:Colors.red)):null,trailing:Text('${total.toStringAsFixed(1)} / 70',style:TextStyle(fontWeight:FontWeight.bold,color:total>70?Colors.red:null)));})]);});
+@override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:Store.instance.entries(widget.month,'meal'),builder:(c,s){final rows=s.data??[];final day=rows.where((e)=>e['date']==date).toList();final existing=<String,Map<int,double>>{'Lunch':{},'Dinner':{}};for(final e in day){final id=e['member_id'] as int?;if(id!=null){final k=e['title']=='Dinner'?'Dinner':'Lunch';existing[k]![id]=(e['amount'] as num).toDouble();}}return ListView(padding:const EdgeInsets.all(16),children:[Row(children:[const Spacer(),_DateField(month:widget.month,value:date,onChanged:(v)=>setState(()=>date=v))]),const SizedBox(height:14),SegmentedButton<String>(segments:const [ButtonSegment(value:'Lunch',label:Text('Lunch'),icon:Icon(Icons.wb_sunny_outlined)),ButtonSegment(value:'Dinner',label:Text('Dinner'),icon:Icon(Icons.nightlight_outlined)),ButtonSegment(value:'Both',label:Text('Both'),icon:Icon(Icons.restaurant))],selected:{session},onSelectionChanged:(v)=>setState(()=>session=v.first)),const SizedBox(height:12),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>1)),icon:const Icon(Icons.select_all),label:const Text('Select All · 1'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>0)),icon:const Icon(Icons.clear_all),label:const Text('Clear All · 0')))]),const SizedBox(height:10),if(widget.members.isEmpty)const _Empty('Add members first in the Members section.'),...widget.members.map((m){final id=m['id'] as int;final q=_value(id);return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:Row(children:[CircleAvatar(child:Text(m['name'].toString().isEmpty?'?':m['name'].toString()[0].toUpperCase())),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['name'],style:const TextStyle(fontWeight:FontWeight.w600)),Text('Saved today: L ${existing['Lunch']![id]??0} · D ${existing['Dinner']![id]??0}',style:Theme.of(context).textTheme.bodySmall)])),IconButton(tooltip:'Decrease by 0.5',onPressed:()=>_change(id,-0.5),icon:const Icon(Icons.remove_circle_outline)),SizedBox(width:28,child:Text(q.toStringAsFixed(q%1==0?0:1),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),IconButton(tooltip:'Increase by 0.5',onPressed:()=>_change(id,0.5),icon:const Icon(Icons.add_circle_outline))])));}),const SizedBox(height:12),FilledButton.icon(onPressed:saving||widget.members.isEmpty?null:()=>_save(rows,existing),icon:const Icon(Icons.save),label:Text(saving?'Saving...':'Save All')),const SizedBox(height:20),Text('Monthly meal totals',style:Theme.of(context).textTheme.titleLarge),...widget.members.map((m){final id=m['id'] as int;final total=rows.where((e)=>e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());return ListTile(title:Text(m['name']),trailing:Text(total.toStringAsFixed(total%1==0?0:1),style:const TextStyle(fontWeight:FontWeight.bold)));})]);});
 Future<void> _save(List<Map<String,dynamic>> rows,Map<String,Map<int,double>> existing)async{setState(()=>saving=true);try{final selected=session=='Both'?['Lunch','Dinner']:[session];for(final m in widget.members){final id=m['id'] as int;final current=rows.where((e)=>e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());final replacing=selected.fold(0.0,(a,k)=>a+(existing[k]![id]??0.0));final proposed=selected.length*_value(id);if(current-replacing+proposed>70.0001){toast(context,'${m['name']} would exceed the 70-meal monthly limit.');return;}}for(final k in selected){final values=<int,double>{for(final m in widget.members)m['id'] as int:_value(m['id'] as int)};await Store.instance.saveMealSession(widget.month,date,k,values);}widget.onRefresh();if(mounted)toast(context,'${selected.join(' + ')} meals saved successfully.');}finally{if(mounted)setState(()=>saving=false);}}
 }
 
