@@ -1258,7 +1258,7 @@ class _MealCalcPageState extends State<MealCalcPage> {
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
 class _MonthlyPageState extends State<MonthlyPage>{String template='Arctic Professional';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
-@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${money(s.rate)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(money(r.deposit))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(money(r.cost))),DataCell(Text(money(r.share))),DataCell(Text('${money(r.balance)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
+@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text('${r.balance.toStringAsFixed(2)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
 Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final meals=book['Meal Records'];meals.appendRow([TextCellValue('Date'),TextCellValue('Member'),TextCellValue('Session'),TextCellValue('Meals')]);for(final e in s.entries.where((e)=>e['kind']=='meal')){final m=s.members.where((m)=>m['id']==e['member_id']).toList();meals.appendRow([TextCellValue(e['date'].toString()),TextCellValue(m.isEmpty?'Removed member':m.first['name'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
@@ -1293,37 +1293,42 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
   }
 
-  final monthFirst=DateTime(selected.year,selected.month,1);
   final monthDays=DateTime(selected.year,selected.month+1,0).day;
-  final mealAmounts=<String,double>{};
-  final mealTotals=<int,double>{};
+
+  // Keep Lunch and Dinner separate for every member and date.
+  // Meal Calc entries follow the existing report convention and are counted
+  // under Dinner. TM is the combined Lunch + Dinner total.
+  final lunchAmounts=<String,double>{};
+  final dinnerAmounts=<String,double>{};
+  final lunchTotals=<int,double>{};
+  final dinnerTotals=<int,double>{};
+
   for(final entry in s.entries.where((e)=>e['kind']=='meal')){
     final id=entry['member_id'] as int?;
     if(id==null) continue;
-    final day=DateTime.tryParse(entry['date'].toString())?.day;
-    if(day==null) continue;
-    final title=entry['title'].toString();
+
+    final parsedDate=DateTime.tryParse(entry['date'].toString());
+    if(parsedDate==null ||
+       parsedDate.year!=selected.year ||
+       parsedDate.month!=selected.month) {
+      continue;
+    }
+
     final amount=(entry['amount'] as num).toDouble();
-    mealTotals[id]=(mealTotals[id]??0)+amount;
-    if(title=='Lunch'||title=='Dinner'||title=='Meal Calc'){
-      final line=title=='Lunch'?'Lunch':'Dinner';
-      final key='$id|$line|$day';
-      mealAmounts[key]=(mealAmounts[key]??0)+amount;
+    final title=entry['title'].toString();
+    final key='$id|${parsedDate.day}';
+
+    if(title=='Lunch'){
+      lunchAmounts[key]=(lunchAmounts[key]??0)+amount;
+      lunchTotals[id]=(lunchTotals[id]??0)+amount;
+    } else if(title=='Dinner' || title=='Meal Calc'){
+      dinnerAmounts[key]=(dinnerAmounts[key]??0)+amount;
+      dinnerTotals[id]=(dinnerTotals[id]??0)+amount;
     }
   }
-  String mealValue(double value)=>value==0?'':value.toStringAsFixed(value%1==0?0:1);
-  final mealGridRows=<List<String>>[];
-  for(final member in s.members){
-    final id=member['id'] as int;
-    for(final type in const ['Lunch','Dinner']){
-      mealGridRows.add([
-        pdfText(member['name'].toString()),
-        type,
-        for(var day=1;day<=monthDays;day++) mealValue(mealAmounts['$id|$type|$day']??0),
-        type=='Lunch'?mealValue(mealTotals[id]??0):''
-      ]);
-    }
-  }
+
+  String mealValue(double value)=>
+      value==0?'':value.toStringAsFixed(value%1==0?0:1);
 
   final depositTotals=s.members.map((m){final id=m['id'] as int;return [pdfText(m['name'].toString()),pdfMoney(s.sumFor('deposit',id))];}).toList();
   doc.addPage(pw.MultiPage(
@@ -1348,155 +1353,164 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     ]
   ));
 
-  // Dedicated portrait page(s): each member is shown vertically with one
-  // row per calendar day, avoiding the tiny 31-column horizontal matrix.
-  pw.Widget mealText(String value, {
-    bool bold = false,
-    bool header = false,
-    bool left = false,
-    bool shaded = false,
+  // Portrait monthly matrix. Each member has ONE grouped heading cell
+  // spanning the visual width of two sub-columns: Lunch and Dinner.
+  pw.Widget matrixCell(
+    String value, {
+    bool header=false,
+    bool bold=false,
+    bool dayLabel=false,
   }) {
     return pw.Container(
-      alignment: left ? pw.Alignment.centerLeft : pw.Alignment.center,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-      color: header
-          ? (isGlassy ? PdfColor(0.72, 0.86, 0.92) : accent)
-          : (shaded ? PdfColors.grey100 : PdfColors.white),
+      alignment: pw.Alignment.center,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 1, vertical: 3),
+      color: header ? accent : PdfColors.white,
       child: pw.Text(
         value,
+        textAlign: pw.TextAlign.center,
+        maxLines: 2,
+        overflow: pw.TextOverflow.clip,
         style: pw.TextStyle(
-          fontSize: header ? 9 : 8.5,
-          color: header
-              ? (isGlassy ? PdfColors.blueGrey900 : PdfColors.white)
-              : PdfColors.grey900,
-          fontWeight: header || bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          fontSize: header ? 5.2 : 5.8,
+          color: header ? PdfColors.white : PdfColors.grey900,
+          fontWeight: header || bold || dayLabel
+              ? pw.FontWeight.bold
+              : pw.FontWeight.normal,
         ),
       ),
     );
   }
 
-  final verticalMemberBlocks = <pw.Widget>[];
-  for (final member in s.members) {
-    final id = member['id'] as int;
-    final name = pdfText(member['name'].toString());
-    final dailyRows = <pw.TableRow>[];
-
-    for (var day = 1; day <= monthDays; day++) {
-      final lunch = mealValue(mealAmounts['$id|Lunch|$day'] ?? 0);
-      final dinner = mealValue(mealAmounts['$id|Dinner|$day'] ?? 0);
-      dailyRows.add(
-        pw.TableRow(
-          decoration: pw.BoxDecoration(
-            color: day.isEven ? PdfColors.grey100 : PdfColors.white,
+  pw.Widget memberHeader(String name) {
+    return pw.Container(
+      color: accent,
+      child: pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          pw.Container(
+            width: double.infinity,
+            alignment: pw.Alignment.center,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+            child: pw.Text(
+              pdfText(name),
+              textAlign: pw.TextAlign.center,
+              maxLines: 2,
+              overflow: pw.TextOverflow.clip,
+              style: pw.TextStyle(
+                fontSize: 5.2,
+                color: PdfColors.white,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
           ),
-          children: [
-            mealText('$day', bold: true),
-            mealText(lunch),
-            mealText(dinner),
-          ],
-        ),
-      );
-    }
-
-    verticalMemberBlocks.add(
-      pw.Container(
-        margin: const pw.EdgeInsets.only(bottom: 13),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-              decoration: pw.BoxDecoration(
-                color: isGlassy ? PdfColor(0.84, 0.92, 0.96) : PdfColors.grey200,
-                border: pw.Border.all(
-                  color: isGlassy ? PdfColors.blueGrey200 : PdfColors.grey400,
-                  width: .7,
-                ),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Expanded(
-                    child: pw.Text(
-                      name,
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColors.grey900,
-                      ),
-                    ),
-                  ),
-                  pw.Text(
-                    'Total meals: ${mealValue(mealTotals[id] ?? 0)}',
-                    style: pw.TextStyle(
-                      fontSize: 9,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.grey900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            pw.Table(
-              border: pw.TableBorder.all(
-                color: isGlassy ? PdfColors.blueGrey200 : PdfColors.grey300,
-                width: .55,
-              ),
-              columnWidths: const {
-                0: pw.FixedColumnWidth(48),
-                1: pw.FlexColumnWidth(1),
-                2: pw.FlexColumnWidth(1),
-              },
-              children: [
-                pw.TableRow(
-                  children: [
-                    mealText('Day', header: true, bold: true),
-                    mealText('Lunch', header: true, bold: true),
-                    mealText('Dinner', header: true, bold: true),
-                  ],
-                ),
-                ...dailyRows,
-              ],
-            ),
-          ],
-        ),
+          pw.Row(
+            children: [
+              pw.Expanded(child: matrixCell('Lunch', header: true)),
+              pw.Expanded(child: matrixCell('Dinner', header: true)),
+            ],
+          ),
+        ],
       ),
     );
   }
+
+  pw.Widget memberValues(double lunch, double dinner, {bool bold=false}) {
+    return pw.Row(
+      children: [
+        pw.Expanded(child: matrixCell(mealValue(lunch), bold: bold)),
+        pw.Expanded(child: matrixCell(mealValue(dinner), bold: bold)),
+      ],
+    );
+  }
+
+  final matrixColumnWidths=<int,pw.TableColumnWidth>{
+    0: const pw.FixedColumnWidth(25),
+  };
+  for(var index=0;index<s.members.length;index++){
+    matrixColumnWidths[index+1]=const pw.FlexColumnWidth(1);
+  }
+
+  final matrixRows=<pw.TableRow>[
+    // Day plus one merged/grouped header cell for each member.
+    pw.TableRow(
+      children:[
+        matrixCell('Day',header:true),
+        for(final member in s.members)
+          memberHeader(member['name'].toString()),
+      ],
+    ),
+
+    // One row per calendar day, with Lunch and Dinner inside each member group.
+    for(var day=1;day<=monthDays;day++)
+      pw.TableRow(
+        decoration: pw.BoxDecoration(
+          color:day.isEven?PdfColors.grey100:PdfColors.white,
+        ),
+        children:[
+          matrixCell(day.toString().padLeft(2,'0'),dayLabel:true),
+          for(final member in s.members)
+            memberValues(
+              lunchAmounts['${member['id']}|$day']??0,
+              dinnerAmounts['${member['id']}|$day']??0,
+            ),
+        ],
+      ),
+
+    // Final row: each member's monthly Lunch and Dinner totals.
+    pw.TableRow(
+      children:[
+        matrixCell('Total',header:true),
+        for(final member in s.members)
+          memberValues(
+            lunchTotals[member['id'] as int]??0,
+            dinnerTotals[member['id'] as int]??0,
+            bold:true,
+          ),
+      ],
+    ),
+  ];
 
   doc.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(28, 28, 28, 30),
-      header: (ctx) => pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 10),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              'TOTAL MEALS OF EVERY MEMBER',
-              style: pw.TextStyle(
-                fontSize: 15,
-                fontWeight: pw.FontWeight.bold,
-                color: accent,
+    pw.Page(
+      pageFormat:PdfPageFormat.a4,
+      margin:const pw.EdgeInsets.fromLTRB(14,18,14,18),
+      build:(ctx)=>pw.Column(
+        crossAxisAlignment:pw.CrossAxisAlignment.stretch,
+        children:[
+          pw.Row(
+            mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,
+            children:[
+              pw.Text(
+                'TOTAL MEALS OF EVERY MEMBER',
+                style:pw.TextStyle(
+                  fontSize:11,
+                  fontWeight:pw.FontWeight.bold,
+                  color:accent,
+                ),
               ),
+              pw.Text(
+                fmt,
+                style:const pw.TextStyle(
+                  fontSize:7,
+                  color:PdfColors.grey700,
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height:6),
+          pw.Expanded(
+            child:pw.Table(
+              border:pw.TableBorder.all(
+                color:PdfColors.grey400,
+                width:.4,
+              ),
+              defaultVerticalAlignment:pw.TableCellVerticalAlignment.middle,
+              columnWidths:matrixColumnWidths,
+              children:matrixRows,
             ),
-            pw.Text(
-              fmt,
-              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-      footer: (ctx) => pw.Container(
-        alignment: pw.Alignment.center,
-        padding: const pw.EdgeInsets.only(top: 7),
-        child: pw.Text(
-          'Meal details - Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
-        ),
-      ),
-      build: (ctx) => verticalMemberBlocks,
     ),
   );
 
