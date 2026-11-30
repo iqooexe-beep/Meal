@@ -37,14 +37,14 @@ class _HomeState extends State<Home> {
   DateTime selected = DateTime.now();
   int page = 0;
   String get mk => monthKey(selected);
-  final pages = const ['Dashboard','Members','Deposit','Bazar','Meals','Extras (Bibid)','Monthly Record'];
-  final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.account_balance_wallet_outlined,Icons.shopping_basket_outlined,Icons.restaurant_outlined,Icons.receipt_long_outlined,Icons.table_chart_outlined];
+  final pages = const ['Dashboard','Members','Deposit','Bazar','Meals','Meal Calc','Extras (Bibid)','Monthly Record'];
+  final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.account_balance_wallet_outlined,Icons.shopping_basket_outlined,Icons.restaurant_outlined,Icons.calculate_outlined,Icons.receipt_long_outlined,Icons.table_chart_outlined];
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
   @override Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:Row(children:[Image.asset('assets/mms_logo.png',height:32,width:32,errorBuilder:(_,__,___)=>const Icon(Icons.restaurant_menu)),const SizedBox(width:9),Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700))]), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,12),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))) ]),
-    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
+    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   );
   Future<_Summary> _summary(String m) async {
@@ -560,8 +560,7 @@ class MealsPage extends StatefulWidget {
   final List<Map<String, dynamic>> members;
   final VoidCallback onRefresh;
   const MealsPage({super.key, required this.month, required this.members, required this.onRefresh});
-  @override
-  State<MealsPage> createState() => _MealsPageState();
+  @override State<MealsPage> createState() => _MealsPageState();
 }
 
 class _MealsPageState extends State<MealsPage> {
@@ -569,46 +568,13 @@ class _MealsPageState extends State<MealsPage> {
   String session = 'Both';
   final Map<int, double> qty = {};
   bool saving = false;
-  int? calcMember;
-  final calcAmountCtl = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    date = _defaultDate(widget.month);
-    _defaults();
-  }
-
-  void _defaults() {
-    for (final m in widget.members) {
-      qty.putIfAbsent(m['id'] as int, () => 1);
-    }
-    if (calcMember == null && widget.members.isNotEmpty) {
-      calcMember = widget.members.first['id'] as int;
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant MealsPage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.month != widget.month) {
-      date = _defaultDate(widget.month);
-      qty.clear();
-    }
-    _defaults();
-  }
-
-  @override
-  void dispose() {
-    calcAmountCtl.dispose();
-    super.dispose();
-  }
-
+  @override void initState() { super.initState(); date = _defaultDate(widget.month); _defaults(); }
+  void _defaults() { for (final m in widget.members) { qty.putIfAbsent(m['id'] as int, () => 1); } }
+  @override void didUpdateWidget(covariant MealsPage oldWidget) { super.didUpdateWidget(oldWidget); if (oldWidget.month != widget.month) { date = _defaultDate(widget.month); qty.clear(); } _defaults(); }
   double _value(int id) => qty[id] ?? 1;
   void _change(int id, double delta) => setState(() => qty[id] = ((_value(id) + delta).clamp(0, 70)).toDouble());
 
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+  @override Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
     future: Store.instance.entries(widget.month, 'meal'),
     builder: (context, snapshot) {
       final rows = snapshot.data ?? [];
@@ -617,39 +583,32 @@ class _MealsPageState extends State<MealsPage> {
       for (final e in day) {
         final id = e['member_id'] as int?;
         if (id != null && (e['title'] == 'Lunch' || e['title'] == 'Dinner')) {
-          existing[e['title']]![id] = (e['amount'] as num).toDouble();
+          existing[e['title']]![id] = (existing[e['title']]![id] ?? 0) + (e['amount'] as num).toDouble();
         }
       }
       return ListView(padding: const EdgeInsets.all(16), children: [
         Row(children: [const Spacer(), _DateField(month: widget.month, value: date, onChanged: (v) => setState(() => date = v))]),
         const SizedBox(height: 14),
-        Text('Daily meals', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'Lunch', label: Text('Lunch'), icon: Icon(Icons.wb_sunny_outlined)),
-            ButtonSegment(value: 'Dinner', label: Text('Dinner'), icon: Icon(Icons.nightlight_outlined)),
-            ButtonSegment(value: 'Both', label: Text('Both'), icon: Icon(Icons.restaurant)),
-          ],
-          selected: {session},
-          onSelectionChanged: (v) => setState(() => session = v.first),
-        ),
+        SegmentedButton<String>(segments: const [
+          ButtonSegment(value: 'Lunch', label: Text('Lunch'), icon: Icon(Icons.wb_sunny_outlined)),
+          ButtonSegment(value: 'Dinner', label: Text('Dinner'), icon: Icon(Icons.nightlight_outlined)),
+          ButtonSegment(value: 'Both', label: Text('Both'), icon: Icon(Icons.restaurant)),
+        ], selected: {session}, onSelectionChanged: (v) => setState(() => session = v.first)),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 1)), icon: const Icon(Icons.select_all), label: const Text('Select All 1'))),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 0)), icon: const Icon(Icons.clear_all), label: const Text('Clear All 0'))),
+          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 0)), icon: const Icon(Icons.clear_all), label: const Text('Clear All 0')),
         ]),
         const SizedBox(height: 10),
         if (widget.members.isEmpty) const _Empty('Add members first in the Members section.'),
         ...widget.members.map((m) {
-          final id = m['id'] as int;
-          final q = _value(id);
+          final id = m['id'] as int; final q = _value(id);
           return Card(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [
             CircleAvatar(child: Text(m['name'].toString().isEmpty ? '?' : m['name'].toString()[0].toUpperCase())),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(m['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(m['name'].toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
               Text('Saved today: L ${existing['Lunch']![id] ?? 0}  D ${existing['Dinner']![id] ?? 0}', style: Theme.of(context).textTheme.bodySmall),
             ])),
             IconButton(tooltip: 'Decrease by 0.5', onPressed: () => _change(id, -0.5), icon: const Icon(Icons.remove_circle_outline)),
@@ -660,90 +619,131 @@ class _MealsPageState extends State<MealsPage> {
         const SizedBox(height: 12),
         FilledButton.icon(onPressed: saving || widget.members.isEmpty ? null : () => _save(rows, existing), icon: const Icon(Icons.save), label: Text(saving ? 'Saving...' : 'Save Daily Meals')),
         const SizedBox(height: 24),
-        Text('Meal Calc', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        const Text('Add a custom meal quantity for one selected member.'),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<int>(
-          value: widget.members.any((m) => m['id'] == calcMember) ? calcMember : null,
-          decoration: const InputDecoration(labelText: 'Select member'),
-          items: widget.members.map((m) => DropdownMenuItem<int>(value: m['id'] as int, child: Text(m['name'].toString()))).toList(),
-          onChanged: (v) => setState(() => calcMember = v),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: calcAmountCtl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-          decoration: const InputDecoration(labelText: 'Meal quantity', hintText: 'Example: 2.5 or 7'),
-        ),
-        const SizedBox(height: 10),
-        FilledButton.icon(onPressed: widget.members.isEmpty ? null : _addCalculatedMeal, icon: const Icon(Icons.calculate_outlined), label: const Text('Add Meal Calc')),
-        const SizedBox(height: 22),
-        Text('Meal details', style: Theme.of(context).textTheme.titleLarge),
+        Text('Total meals of every member', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         _mealDetailsTable(context, rows),
       ]);
     },
   );
 
-  Future<void> _addCalculatedMeal() async {
-    final amount = double.tryParse(calcAmountCtl.text.trim());
-    if (calcMember == null || !widget.members.any((m) => m['id'] == calcMember)) {
-      toast(context, 'Select a member first.');
-      return;
-    }
-    if (amount == null || amount <= 0) {
-      toast(context, 'Enter a valid meal quantity.');
-      return;
-    }
-    final current = await Store.instance.memberMealTotal(widget.month, calcMember!);
-    if (current + amount > 70.0001) {
-      toast(context, 'This member would exceed the 70-meal monthly limit.');
-      return;
-    }
-    await Store.instance.addEntry(widget.month, 'meal', 'Meal Calc', amount, date, memberId: calcMember);
-    calcAmountCtl.clear();
-    widget.onRefresh();
-    if (mounted) setState(() {});
-    if (mounted) toast(context, 'Custom meals added successfully.');
-  }
-
   Widget _mealDetailsTable(BuildContext context, List<Map<String, dynamic>> rows) {
     if (widget.members.isEmpty) return const _Empty('No members to show.');
     final first = DateTime.parse('${widget.month}-01');
     final days = DateTime(first.year, first.month + 1, 0).day;
     final amounts = <String, double>{};
-    for (final entry in rows) {
-      final id = entry['member_id'];
-      final day = DateTime.parse(entry['date'].toString()).day;
-      final title = entry['title'].toString();
-      if (title == 'Lunch' || title == 'Dinner' || title == 'Meal Calc') {
+    final sessionAmounts = <String, double>{};
+    final totals = <int, double>{};
+    for (final e in rows) {
+      final id = e['member_id'] as int?; if (id == null) continue;
+      final day = DateTime.parse(e['date'].toString()).day;
+      final title = e['title'].toString(); final value = (e['amount'] as num).toDouble();
+      totals[id] = (totals[id] ?? 0) + value;
+      if (title == 'Lunch' || title == 'Dinner') {
         final key = '$id|$title|$day';
-        amounts[key] = (amounts[key] ?? 0) + (entry['amount'] as num).toDouble();
+        sessionAmounts[key] = (sessionAmounts[key] ?? 0) + value;
+        amounts[key] = (amounts[key] ?? 0) + value;
+      } else if (title == 'Meal Calc') {
+        final key = '$id|Dinner|$day';
+        amounts[key] = (amounts[key] ?? 0) + value;
       }
     }
-    String display(double value) => value == 0 ? '-' : value.toStringAsFixed(value % 1 == 0 ? 0 : 1);
+    String display(double v) => v == 0 ? '' : v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
+    final bold = const TextStyle(fontWeight: FontWeight.bold);
     final columns = <DataColumn>[
-      const DataColumn(label: Text('Member')),
-      const DataColumn(label: Text('Meal')),
-      for (var d = 1; d <= days; d++) DataColumn(label: Text('$d')),
+      DataColumn(label: Text('Date / Member', style: bold)),
+      for (var d = 1; d <= days; d++) DataColumn(label: Text('$d', style: bold)),
+      DataColumn(label: Text('TM', style: bold)),
     ];
+    DataCell mealCell(Map<String, dynamic> member, String type, int day) {
+      final id = member['id'] as int;
+      return DataCell(
+        Text(display(amounts['$id|$type|$day'] ?? 0), style: bold),
+        onTap: () => _editDailyMeal(
+          rows: rows,
+          member: member,
+          day: day,
+          session: type,
+          currentSessionAmount: sessionAmounts['$id|$type|$day'] ?? 0,
+        ),
+      );
+    }
     final dataRows = <DataRow>[];
     for (final member in widget.members) {
       final id = member['id'] as int;
-      for (final mealType in ['Lunch', 'Dinner', 'Meal Calc']) {
+      for (final type in ['Lunch', 'Dinner']) {
         dataRows.add(DataRow(cells: [
-          DataCell(Text(mealType == 'Lunch' ? member['name'].toString() : '')),
-          DataCell(Text(mealType)),
-          for (var d = 1; d <= days; d++) DataCell(Text(display(amounts['$id|$mealType|$d'] ?? 0))),
+          DataCell(Text(type == 'Lunch' ? member['name'].toString() : '', style: bold)),
+          for (var d = 1; d <= days; d++) mealCell(member, type, d),
+          DataCell(Text(type == 'Lunch' ? display(totals[id] ?? 0) : '', style: bold)),
         ]));
       }
     }
     return SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
-      columnSpacing: 14, headingRowHeight: 42, dataRowMinHeight: 38, dataRowMaxHeight: 42,
-      columns: columns, rows: dataRows,
+      columnSpacing: 14, headingRowHeight: 44, dataRowMinHeight: 38, dataRowMaxHeight: 42,
+      headingTextStyle: bold, columns: columns, rows: dataRows,
     ));
+  }
+
+  Future<void> _editDailyMeal({
+    required List<Map<String, dynamic>> rows,
+    required Map<String, dynamic> member,
+    required int day,
+    required String session,
+    required double currentSessionAmount,
+  }) async {
+    final id = member['id'] as int;
+    final dateValue = '${widget.month}-${day.toString().padLeft(2, '0')}';
+    final controller = TextEditingController(
+      text: currentSessionAmount.toStringAsFixed(
+        currentSessionAmount % 1 == 0 ? 0 : 1,
+      ),
+    );
+    final updated = await showDialog<double?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Correct $session meals'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${member['name']} · ${dateText(dateValue)}'),
+            const SizedBox(height: 10),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]+'))],
+              decoration: const InputDecoration(labelText: 'Correct meal quantity', hintText: 'Enter 0 to remove'),
+            ),
+            const SizedBox(height: 8),
+            const Text('This edits the Lunch or Dinner session only. Meal Calc entries stay unchanged.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, -1), child: const Text('Reset to 0')),
+          FilledButton(onPressed: () {
+            final value = double.tryParse(controller.text.trim());
+            if (value == null || value < 0) return;
+            Navigator.pop(dialogContext, value);
+          }, child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (updated == null || !mounted) return;
+    final newAmount = updated == -1 ? 0.0 : updated;
+    final currentMemberTotal = rows
+        .where((e) => e['member_id'] == id)
+        .fold<double>(0, (sum, e) => sum + (e['amount'] as num).toDouble());
+    if (currentMemberTotal - currentSessionAmount + newAmount > 70.0001) {
+      toast(context, 'This correction would exceed the 70-meal monthly limit.');
+      return;
+    }
+    await Store.instance.saveMealSession(widget.month, dateValue, session, {id: newAmount});
+    widget.onRefresh();
+    if (mounted) setState(() {});
+    if (mounted) toast(context, newAmount == 0 ? '$session meals reset to 0.' : '$session meals updated.');
   }
 
   Future<void> _save(List<Map<String, dynamic>> rows, Map<String, Map<int, double>> existing) async {
@@ -755,20 +755,102 @@ class _MealsPageState extends State<MealsPage> {
         final current = rows.where((e) => e['member_id'] == id).fold<double>(0, (a, e) => a + (e['amount'] as num).toDouble());
         final replacing = selected.fold<double>(0, (a, k) => a + (existing[k]![id] ?? 0));
         final proposed = selected.length * _value(id);
-        if (current - replacing + proposed > 70.0001) {
-          toast(context, '${m['name']} would exceed the 70-meal monthly limit.');
-          return;
-        }
+        if (current - replacing + proposed > 70.0001) { toast(context, '${m['name']} would exceed the 70-meal monthly limit.'); return; }
       }
       for (final k in selected) {
         final values = <int, double>{for (final m in widget.members) m['id'] as int: _value(m['id'] as int)};
         await Store.instance.saveMealSession(widget.month, date, k, values);
       }
-      widget.onRefresh();
-      if (mounted) toast(context, '${selected.join(' and ')} meals saved successfully.');
-    } finally {
-      if (mounted) setState(() => saving = false);
-    }
+      widget.onRefresh(); if (mounted) toast(context, '${selected.join(' and ')} meals saved successfully.');
+    } finally { if (mounted) setState(() => saving = false); }
+  }
+}
+
+class MealCalcPage extends StatefulWidget {
+  final String month; final List<Map<String, dynamic>> members; final VoidCallback onRefresh;
+  const MealCalcPage({super.key, required this.month, required this.members, required this.onRefresh});
+  @override State<MealCalcPage> createState() => _MealCalcPageState();
+}
+class _MealCalcPageState extends State<MealCalcPage> {
+  int? memberId; late String date; final amountCtl = TextEditingController(); bool saving = false;
+  @override void initState() { super.initState(); date = _defaultDate(widget.month); _setDefaultMember(); }
+  void _setDefaultMember() { if (memberId == null && widget.members.isNotEmpty) memberId = widget.members.first['id'] as int; }
+  @override void didUpdateWidget(covariant MealCalcPage oldWidget) { super.didUpdateWidget(oldWidget); if (oldWidget.month != widget.month) date = _defaultDate(widget.month); if (!widget.members.any((m) => m['id'] == memberId)) memberId = widget.members.isEmpty ? null : widget.members.first['id'] as int; }
+  @override void dispose() { amountCtl.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    Text('Meal Calc', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    const Text('Add any custom meal quantity directly to the selected member’s monthly meal total.'),
+    const SizedBox(height: 18),
+    DropdownButtonFormField<int>(value: widget.members.any((m) => m['id'] == memberId) ? memberId : null, decoration: const InputDecoration(labelText: 'Select member'), items: widget.members.map((m) => DropdownMenuItem<int>(value: m['id'] as int, child: Text(m['name'].toString()))).toList(), onChanged: (v) => setState(() => memberId = v)),
+    const SizedBox(height: 12),
+    _DateField(month: widget.month, value: date, onChanged: (v) => setState(() => date = v)),
+    const SizedBox(height: 12),
+    TextField(controller: amountCtl, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))], decoration: const InputDecoration(labelText: 'Meal quantity', hintText: 'Example: 2.5 or 7')),
+    const SizedBox(height: 14),
+    FilledButton.icon(onPressed: saving || widget.members.isEmpty ? null : _add, icon: const Icon(Icons.add), label: const Text('Add to total meals')),
+    const SizedBox(height: 24),
+    Text('Meal Calc history', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    FutureBuilder<List<Map<String, dynamic>>>(
+      future: Store.instance.entries(widget.month, 'meal'),
+      builder: (context, snapshot) {
+        final history = (snapshot.data ?? []).where((e) => e['title'] == 'Meal Calc').toList();
+        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (history.isEmpty) return const _Empty('No Meal Calc entries yet.');
+        String nameFor(dynamic id) {
+          final found = widget.members.where((m) => m['id'] == id).toList();
+          return found.isEmpty ? 'Removed member' : found.first['name'].toString();
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            columns: const [
+              DataColumn(label: Text('Date')),
+              DataColumn(label: Text('Member')),
+              DataColumn(label: Text('Meals')),
+              DataColumn(label: Text('Action')),
+            ],
+            rows: history.map((entry) => DataRow(cells: [
+              DataCell(Text(dateText(entry['date'].toString()))),
+              DataCell(Text(nameFor(entry['member_id']))),
+              DataCell(Text((entry['amount'] as num).toDouble().toStringAsFixed((entry['amount'] as num).toDouble() % 1 == 0 ? 0 : 1))),
+              DataCell(IconButton(
+                tooltip: 'Delete Meal Calc entry',
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                onPressed: () => _deleteCalcEntry(entry),
+              )),
+            ])).toList(),
+          ),
+        );
+      },
+    ),
+  ]);
+
+  Future<void> _deleteCalcEntry(Map<String, dynamic> entry) async {
+    final member = widget.members.where((m) => m['id'] == entry['member_id']).toList();
+    final name = member.isEmpty ? 'this member' : member.first['name'].toString();
+    final ok = await confirm(
+      context,
+      'Delete Meal Calc entry?',
+      'Remove ${entry['amount']} meals for $name on ${dateText(entry['date'].toString())}? The member total will be recalculated.',
+    );
+    if (!ok) return;
+    await Store.instance.deleteEntry(entry['id'] as int);
+    widget.onRefresh();
+    if (mounted) setState(() {});
+  }
+  Future<void> _add() async {
+    final amount = double.tryParse(amountCtl.text.trim());
+    if (memberId == null) { toast(context, 'Select a member first.'); return; }
+    if (amount == null || amount <= 0) { toast(context, 'Enter a valid meal quantity.'); return; }
+    setState(() => saving = true);
+    try {
+      final current = await Store.instance.memberMealTotal(widget.month, memberId!);
+      if (current + amount > 70.0001) { if (mounted) toast(context, 'This member would exceed the 70-meal monthly limit.'); return; }
+      await Store.instance.addEntry(widget.month, 'meal', 'Meal Calc', amount, date, memberId: memberId);
+      amountCtl.clear(); widget.onRefresh(); if (mounted) toast(context, 'Meals added to the member total.');
+    } finally { if (mounted) setState(() => saving = false); }
   }
 }
 
