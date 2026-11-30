@@ -1348,102 +1348,157 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     ]
   ));
 
-  // Full-page portrait meal matrix. Each member gets one vertically-spanning
-  // name cell beside a compact two-row Lunch/Dinner table.
-  final dayWidths=<int,pw.TableColumnWidth>{
-    0:const pw.FixedColumnWidth(38),
-    for(var d=1;d<=monthDays;d++) d:const pw.FlexColumnWidth(1),
-    monthDays+1:const pw.FixedColumnWidth(43),
-  };
-  pw.Widget mealCell(String value,{bool header=false,bool bold=false,bool shaded=false, bool left=false})=>
-    pw.Container(
-      alignment:left?pw.Alignment.centerLeft:pw.Alignment.center,
-      padding:const pw.EdgeInsets.symmetric(vertical:6,horizontal:1.5),
-      color:header?(isGlassy?PdfColor(0.72,0.86,0.92):accent):(shaded?PdfColors.grey100:PdfColors.white),
-      child:pw.Text(value,maxLines:1,style:pw.TextStyle(
-        fontSize:header?8:7.5,
-        color:header?(isGlassy?PdfColors.blueGrey900:PdfColors.white):PdfColors.grey900,
-        fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal,
-      )),
-    );
-  final mealHeader=pw.Table(
-    border:pw.TableBorder.all(color:isGlassy?PdfColors.blueGrey200:PdfColors.grey300,width:.65),
-    columnWidths:{
-      0:const pw.FixedColumnWidth(105),
-      1:const pw.FixedColumnWidth(38),
-      for(var d=1;d<=monthDays;d++) d+1:const pw.FlexColumnWidth(1),
-      monthDays+2:const pw.FixedColumnWidth(43),
-    },
-    children:[
-      pw.TableRow(children:[
-        mealCell('Member',header:true,left:true),
-        mealCell('Meal',header:true),
-        for(var d=1;d<=monthDays;d++) mealCell('$d',header:true),
-        mealCell('TM',header:true),
-      ])
-    ],
-  );
-  final memberBlocks=<pw.Widget>[];
-  for(final member in s.members){
-    final id=member['id'] as int;
-    final name=pdfText(member['name'].toString());
-    final innerRows=<pw.TableRow>[];
-    for(final type in const ['Lunch','Dinner']){
-      innerRows.add(pw.TableRow(
-        decoration:pw.BoxDecoration(color:type=='Lunch'?PdfColors.white:PdfColors.grey100),
-        children:[
-          mealCell(type,bold:true),
-          for(var d=1;d<=monthDays;d++)
-            mealCell(mealValue(mealAmounts['$id|$type|$d']??0)),
-          mealCell(type=='Lunch'?mealValue(mealTotals[id]??0):'',bold:true),
-        ],
-      ));
-    }
-    memberBlocks.add(
-      pw.Table(
-        border:pw.TableBorder.all(color:isGlassy?PdfColors.blueGrey200:PdfColors.grey300,width:.65),
-        columnWidths:{
-          0:const pw.FixedColumnWidth(105),
-          1:const pw.FlexColumnWidth(1),
-        },
-        children:[
-          pw.TableRow(children:[
-            pw.Container(
-              alignment:pw.Alignment.centerLeft,
-              padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:12),
-              color:isGlassy?PdfColor(0.91,0.96,0.99):PdfColors.grey100,
-              child:pw.Text(name,style:pw.TextStyle(fontSize:8,fontWeight:pw.FontWeight.bold,color:PdfColors.grey900)),
-            ),
-            pw.Table(
-              border:pw.TableBorder.all(color:isGlassy?PdfColors.blueGrey200:PdfColors.grey300,width:.45),
-              columnWidths:dayWidths,
-              children:innerRows,
-            ),
-          ]),
-        ],
+  // Dedicated portrait page(s): each member is shown vertically with one
+  // row per calendar day, avoiding the tiny 31-column horizontal matrix.
+  pw.Widget mealText(String value, {
+    bool bold = false,
+    bool header = false,
+    bool left = false,
+    bool shaded = false,
+  }) {
+    return pw.Container(
+      alignment: left ? pw.Alignment.centerLeft : pw.Alignment.center,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      color: header
+          ? (isGlassy ? PdfColor(0.72, 0.86, 0.92) : accent)
+          : (shaded ? PdfColors.grey100 : PdfColors.white),
+      child: pw.Text(
+        value,
+        style: pw.TextStyle(
+          fontSize: header ? 9 : 8.5,
+          color: header
+              ? (isGlassy ? PdfColors.blueGrey900 : PdfColors.white)
+              : PdfColors.grey900,
+          fontWeight: header || bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+        ),
       ),
     );
   }
-  doc.addPage(pw.MultiPage(
-    pageFormat:PdfPageFormat.a3,
-    margin:const pw.EdgeInsets.fromLTRB(18,20,18,22),
-    header:(ctx)=>pw.Container(
-      padding:const pw.EdgeInsets.only(bottom:9),
-      child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
-        pw.Text('TOTAL MEALS OF EVERY MEMBER',style:pw.TextStyle(fontSize:15,fontWeight:pw.FontWeight.bold,color:accent)),
-        pw.Text(fmt,style:pw.TextStyle(fontSize:10,color:PdfColors.grey700)),
-      ]),
+
+  final verticalMemberBlocks = <pw.Widget>[];
+  for (final member in s.members) {
+    final id = member['id'] as int;
+    final name = pdfText(member['name'].toString());
+    final dailyRows = <pw.TableRow>[];
+
+    for (var day = 1; day <= monthDays; day++) {
+      final lunch = mealValue(mealAmounts['$id|Lunch|$day'] ?? 0);
+      final dinner = mealValue(mealAmounts['$id|Dinner|$day'] ?? 0);
+      dailyRows.add(
+        pw.TableRow(
+          decoration: pw.BoxDecoration(
+            color: day.isEven ? PdfColors.grey100 : PdfColors.white,
+          ),
+          children: [
+            mealText('$day', bold: true),
+            mealText(lunch),
+            mealText(dinner),
+          ],
+        ),
+      );
+    }
+
+    verticalMemberBlocks.add(
+      pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 13),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              decoration: pw.BoxDecoration(
+                color: isGlassy ? PdfColor(0.84, 0.92, 0.96) : PdfColors.grey200,
+                border: pw.Border.all(
+                  color: isGlassy ? PdfColors.blueGrey200 : PdfColors.grey400,
+                  width: .7,
+                ),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(
+                    child: pw.Text(
+                      name,
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.grey900,
+                      ),
+                    ),
+                  ),
+                  pw.Text(
+                    'Total meals: ${mealValue(mealTotals[id] ?? 0)}',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.grey900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            pw.Table(
+              border: pw.TableBorder.all(
+                color: isGlassy ? PdfColors.blueGrey200 : PdfColors.grey300,
+                width: .55,
+              ),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(48),
+                1: pw.FlexColumnWidth(1),
+                2: pw.FlexColumnWidth(1),
+              },
+              children: [
+                pw.TableRow(
+                  children: [
+                    mealText('Day', header: true, bold: true),
+                    mealText('Lunch', header: true, bold: true),
+                    mealText('Dinner', header: true, bold: true),
+                  ],
+                ),
+                ...dailyRows,
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.fromLTRB(28, 28, 28, 30),
+      header: (ctx) => pw.Container(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'TOTAL MEALS OF EVERY MEMBER',
+              style: pw.TextStyle(
+                fontSize: 15,
+                fontWeight: pw.FontWeight.bold,
+                color: accent,
+              ),
+            ),
+            pw.Text(
+              fmt,
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+            ),
+          ],
+        ),
+      ),
+      footer: (ctx) => pw.Container(
+        alignment: pw.Alignment.center,
+        padding: const pw.EdgeInsets.only(top: 7),
+        child: pw.Text(
+          'Meal details - Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+        ),
+      ),
+      build: (ctx) => verticalMemberBlocks,
     ),
-    footer:(ctx)=>pw.Container(
-      alignment:pw.Alignment.center,
-      padding:const pw.EdgeInsets.only(top:6),
-      child:pw.Text('Meal details - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600)),
-    ),
-    build:(ctx)=>[
-      mealHeader,
-      ...memberBlocks,
-    ],
-  ));
+  );
 
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
 }
