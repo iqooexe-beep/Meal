@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -16,50 +17,74 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android project files
-        run: flutter create . --platforms=android --project-name mms
-
-      - name: Set app display name
+      - name: Generate Android project
         run: |
-          sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
+          flutter create . --platforms=android
+
+      - name: Set Android compile SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle_files = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts"),
+          ]
+
+          found = False
+
+          for path in gradle_files:
+              if not path.exists():
+                  continue
+
+              text = path.read_text()
+
+              if path.name.endswith(".kts"):
+                  text, count = re.subn(
+                      r"compileSdk\s*=\s*(?:flutter\.compileSdkVersion|\d+)",
+                      "compileSdk = 36",
+                      text,
+                      count=1
+                  )
+              else:
+                  text, count = re.subn(
+                      r"compileSdkVersion\s+(?:flutter\.compileSdkVersion|\d+)",
+                      "compileSdkVersion 36",
+                      text,
+                      count=1
+                  )
+
+              if count:
+                  path.write_text(text)
+                  found = True
+                  print(f"Updated {path} to compileSdk 36")
+                  break
+
+          if not found:
+              raise SystemExit("Could not find compileSdk setting")
+          PY
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Format Dart files
-        run: dart format .
+      - name: Analyze Flutter project
+        run: flutter analyze
 
-      # Remove the broken generated template test
-      - name: Remove invalid generated test
-        run: rm -f test/widget_test.dart
-
-      - name: Analyze project
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      # Keep the actual MMS helper tests
       - name: Run tests
         run: flutter test
 
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MMS-Android-APK
+          name: MMS-Release-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-          
