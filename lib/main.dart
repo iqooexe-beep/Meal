@@ -25,15 +25,34 @@ String dateText(String s) => DateFormat('dd MMM yyyy').format(DateTime.parse(s))
 
 class MMSApp extends StatefulWidget { const MMSApp({super.key}); @override State<MMSApp> createState()=>_MMSAppState(); }
 class _MMSAppState extends State<MMSApp> {
-  ThemeMode mode=ThemeMode.light;
+  int themeIndex = 0;
+  static const themeNames = ['Ocean Blue', 'Mac Glass', 'Monochrome', 'Aurora'];
   @override void initState(){super.initState();_loadTheme();}
-  Future<void> _loadTheme() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>mode=p.getBool('dark_mode')==true?ThemeMode.dark:ThemeMode.light); }
-  Future<void> toggleTheme() async { mode=mode==ThemeMode.dark?ThemeMode.light:ThemeMode.dark; final p=await SharedPreferences.getInstance(); await p.setBool('dark_mode',mode==ThemeMode.dark); if(mounted)setState((){}); }
-  ThemeData _theme(Brightness b){ final dark=b==Brightness.dark; const navy=Color(0xff092b45); const cyan=Color(0xff00a9c7); return ThemeData(useMaterial3:true,brightness:b,colorScheme:ColorScheme.fromSeed(seedColor:cyan,primary:dark?const Color(0xff66d9ed):const Color(0xff087e9b),secondary:cyan,brightness:b,surface:dark?const Color(0xff102b40):Colors.white),scaffoldBackgroundColor:dark?const Color(0xff071b2b):const Color(0xffedf7fb),appBarTheme:AppBarTheme(backgroundColor:dark?navy.withOpacity(.84):const Color(0xffe1f5fb).withOpacity(.84),foregroundColor:dark?Colors.white:navy,elevation:0,scrolledUnderElevation:0),cardTheme:CardThemeData(color:dark?const Color(0xdd12334a):const Color(0xddffffff),elevation:7,shadowColor:dark?Colors.black45:const Color(0x33087e9b),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:dark?Colors.white30:Colors.white.withOpacity(.9),width:1.2))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:dark?const Color(0x99102b40):const Color(0xbfffffff),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?Colors.white30:Colors.white)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?Colors.white24:const Color(0x99ffffff))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?const Color(0xff66d9ed):const Color(0xff087e9b),width:1.5)))); }
-  @override Widget build(BuildContext context)=>MaterialApp(title:'MMS',debugShowCheckedModeBanner:false,theme:_theme(Brightness.light),darkTheme:_theme(Brightness.dark),themeMode:mode,home:Home(onToggleTheme:toggleTheme));
+  Future<void> _loadTheme() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>themeIndex=(p.getInt('theme_index') ?? (p.getBool('dark_mode')==true ? 1 : 0)).clamp(0,3).toInt()); }
+  Future<void> cycleTheme() async { setState(()=>themeIndex=(themeIndex+1)%4); final p=await SharedPreferences.getInstance(); await p.setInt('theme_index',themeIndex); await p.setBool('dark_mode',themeIndex==1); }
+  ThemeData _buildTheme(){
+    final Color primary, secondary, bg, surface, text; final Brightness brightness;
+    switch(themeIndex){
+      case 1: primary=const Color(0xffb7e7ff); secondary=const Color(0xff8bc8ee); bg=const Color(0xff101b2b); surface=const Color(0x883c5870); text=const Color(0xfff3f8ff); brightness=Brightness.dark; break;
+      case 2: primary=const Color(0xff343434); secondary=const Color(0xff777777); bg=const Color(0xffeeeeee); surface=const Color(0xfffafafa); text=const Color(0xff171717); brightness=Brightness.light; break;
+      case 3: primary=const Color(0xffa78bfa); secondary=const Color(0xff40d9c2); bg=const Color(0xff10152b); surface=const Color(0xdd202b49); text=const Color(0xfff3f4ff); brightness=Brightness.dark; break;
+      default: primary=const Color(0xff087e9b); secondary=const Color(0xff00a9c7); bg=const Color(0xffedf7fb); surface=const Color(0xddffffff); text=const Color(0xff092b45); brightness=Brightness.light;
+    }
+    final scheme=ColorScheme.fromSeed(seedColor:primary,primary:primary,secondary:secondary,brightness:brightness,surface:surface,onSurface:text);
+    return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:scheme,scaffoldBackgroundColor:bg, appBarTheme:AppBarTheme(backgroundColor:themeIndex==1?const Color(0x554e6c83):bg.withOpacity(.92),foregroundColor:text,elevation:0,scrolledUnderElevation:0),cardTheme:CardThemeData(color:surface,elevation:themeIndex==1||themeIndex==3?12:5,shadowColor:primary.withOpacity(.22),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22),side:BorderSide(color:brightness==Brightness.dark?Colors.white24:primary.withOpacity(.12),width:1.1))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:brightness==Brightness.dark?surface:Colors.white.withOpacity(.85),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))),navigationBarTheme:NavigationBarThemeData(backgroundColor:surface,indicatorColor:primary.withOpacity(.18),labelTextStyle:WidgetStatePropertyAll(TextStyle(color:text))));
+  }
+  @override Widget build(BuildContext context)=>MaterialApp(title:'MMS',debugShowCheckedModeBanner:false,theme:_buildTheme(),home:Home(onToggleTheme:cycleTheme,themeName:themeNames[themeIndex]));
 }
 
-class Home extends StatefulWidget { final VoidCallback onToggleTheme; const Home({super.key,required this.onToggleTheme}); @override State<Home> createState()=>_HomeState(); }
+class PullThemeRope extends StatefulWidget { final VoidCallback onPull; const PullThemeRope({super.key,required this.onPull}); @override State<PullThemeRope> createState()=>_PullThemeRopeState(); }
+class _PullThemeRopeState extends State<PullThemeRope> with SingleTickerProviderStateMixin {
+  late final AnimationController controller=AnimationController(vsync:this,duration:const Duration(milliseconds:260)); double drag=0;
+  @override void dispose(){controller.dispose();super.dispose();}
+  void pull(){if(controller.isAnimating)return;controller.forward(from:0).then((_){if(mounted)controller.reverse();});widget.onPull();}
+  @override Widget build(BuildContext context)=>GestureDetector(behavior:HitTestBehavior.translucent,onVerticalDragUpdate:(d)=>setState(()=>drag=(drag+d.delta.dy).clamp(0,42).toDouble()),onVerticalDragEnd:(d){if(drag>12)pull();setState(()=>drag=0);},onTap:pull,child:AnimatedBuilder(animation:controller,builder:(context,child){final extra=drag+controller.value*8;return Transform.translate(offset:Offset(0,extra),child:Container(width:34,height:104+extra,alignment:Alignment.topCenter,child:Column(children:[Container(width:2,height:65,color:Theme.of(context).colorScheme.primary.withOpacity(.75)),Container(width:17,height:17,decoration:BoxDecoration(shape:BoxShape.circle,gradient:LinearGradient(colors:[Theme.of(context).colorScheme.primary,Theme.of(context).colorScheme.secondary]),boxShadow:[BoxShadow(color:Theme.of(context).colorScheme.primary.withOpacity(.45),blurRadius:9,spreadRadius:1)])),const SizedBox(height:3),Icon(Icons.lightbulb_outline_rounded,size:17,color:Theme.of(context).colorScheme.primary)])));}));
+}
+
+class Home extends StatefulWidget { final VoidCallback onToggleTheme; final String themeName; const Home({super.key,required this.onToggleTheme,required this.themeName}); @override State<Home> createState()=>_HomeState(); }
 class _HomeState extends State<Home> {
   DateTime selected = DateTime.now();
   int page = 0;
@@ -42,12 +61,12 @@ class _HomeState extends State<Home> {
   final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.account_balance_wallet_outlined,Icons.shopping_basket_outlined,Icons.restaurant_outlined,Icons.calculate_outlined,Icons.receipt_long_outlined,Icons.table_chart_outlined];
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
-  @override Widget build(BuildContext context) => Scaffold(
+  @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[Scaffold(
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
-    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
+    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
-  );
+  ), Positioned(right:5,top:MediaQuery.of(context).padding.top+105,child:PullThemeRope(onPull:widget.onToggleTheme))]);
   Future<void> _exportBackup() async {
     try {
       final path = await Store.instance.createBackupFile();
@@ -67,9 +86,10 @@ class _HomeState extends State<Home> {
   Future<void> _restoreBackup() async {
     FilePickerResult? picked;
     try {
+      // Android's document picker can reject custom extension filters.
+      // Use the unrestricted picker, then validate the selected file below.
       picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['db', 'sqlite'],
+        type: FileType.any,
         allowMultiple: false,
         withData: false,
       );
@@ -82,7 +102,21 @@ class _HomeState extends State<Home> {
       return;
     }
     if (picked == null || picked.files.isEmpty) return;
-    final backupPath = picked.files.single.path;
+    final selectedFile = picked.files.single;
+    final extension = (selectedFile.extension ??
+            selectedFile.name.split('.').last)
+        .toLowerCase();
+    if (extension != 'db' && extension != 'sqlite') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please select a valid MMS backup file (.db or .sqlite).'),
+          ),
+        );
+      }
+      return;
+    }
+    final backupPath = selectedFile.path;
     if (backupPath == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
