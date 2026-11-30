@@ -28,7 +28,7 @@ class _MMSAppState extends State<MMSApp> {
   @override void initState(){super.initState();_loadTheme();}
   Future<void> _loadTheme() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>mode=p.getBool('dark_mode')==true?ThemeMode.dark:ThemeMode.light); }
   Future<void> toggleTheme() async { mode=mode==ThemeMode.dark?ThemeMode.light:ThemeMode.dark; final p=await SharedPreferences.getInstance(); await p.setBool('dark_mode',mode==ThemeMode.dark); if(mounted)setState((){}); }
-  ThemeData _theme(Brightness b){ final dark=b==Brightness.dark; const navy=Color(0xff092b45); const cyan=Color(0xff00a9c7); return ThemeData(useMaterial3:true,brightness:b,colorScheme:ColorScheme.fromSeed(seedColor:cyan,primary:dark?const Color(0xff66d9ed):const Color(0xff087e9b),secondary:cyan,brightness:b,surface:dark?const Color(0xff102b40):Colors.white),scaffoldBackgroundColor:dark?const Color(0xff071b2b):const Color(0xffedf7fb),appBarTheme:AppBarTheme(backgroundColor:dark?navy:const Color(0xffe1f5fb),foregroundColor:dark?Colors.white:navy,elevation:0),cardTheme:CardThemeData(color:dark?const Color(0xff12334a):Colors.white,elevation:2,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:dark?Colors.white12:const Color(0xffc9e8f1)))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:dark?const Color(0xff0c263a):const Color(0xfff7fcfe),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)))); }
+  ThemeData _theme(Brightness b){ final dark=b==Brightness.dark; const navy=Color(0xff092b45); const cyan=Color(0xff00a9c7); return ThemeData(useMaterial3:true,brightness:b,colorScheme:ColorScheme.fromSeed(seedColor:cyan,primary:dark?const Color(0xff66d9ed):const Color(0xff087e9b),secondary:cyan,brightness:b,surface:dark?const Color(0xff102b40):Colors.white),scaffoldBackgroundColor:dark?const Color(0xff071b2b):const Color(0xffedf7fb),appBarTheme:AppBarTheme(backgroundColor:dark?navy.withOpacity(.84):const Color(0xffe1f5fb).withOpacity(.84),foregroundColor:dark?Colors.white:navy,elevation:0,scrolledUnderElevation:0),cardTheme:CardThemeData(color:dark?const Color(0xdd12334a):const Color(0xddffffff),elevation:7,shadowColor:dark?Colors.black45:const Color(0x33087e9b),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:dark?Colors.white30:Colors.white.withOpacity(.9),width:1.2))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:dark?const Color(0x99102b40):const Color(0xbfffffff),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?Colors.white30:Colors.white)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?Colors.white24:const Color(0x99ffffff))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:dark?const Color(0xff66d9ed):const Color(0xff087e9b),width:1.5)))); }
   @override Widget build(BuildContext context)=>MaterialApp(title:'MMS',debugShowCheckedModeBanner:false,theme:_theme(Brightness.light),darkTheme:_theme(Brightness.dark),themeMode:mode,home:Home(onToggleTheme:toggleTheme));
 }
 
@@ -42,7 +42,7 @@ class _HomeState extends State<Home> {
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
   @override Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:Row(children:[Image.asset('assets/mms_logo.png',height:32,width:32,errorBuilder:(_,__,___)=>const Icon(Icons.restaurant_menu)),const SizedBox(width:9),Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700))]), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
+    appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,12),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
@@ -1188,7 +1188,7 @@ class _MealCalcPageState extends State<MealCalcPage> {
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
 class _MonthlyPageState extends State<MonthlyPage>{String template='Arctic Professional';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
-@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${money(s.rate)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(money(r.deposit))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(money(r.cost))),DataCell(Text(money(r.share))),DataCell(Text(money(r.balance),style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
+@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${money(s.rate)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(money(r.deposit))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(money(r.cost))),DataCell(Text(money(r.share))),DataCell(Text(money(r.balance),style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
 Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),DoubleCellValue(r.balance)]);}
 final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),DoubleCellValue(r.balance)]);}
 final meals=book['Meal Records'];meals.appendRow([TextCellValue('Date'),TextCellValue('Member'),TextCellValue('Session'),TextCellValue('Meals')]);for(final e in s.entries.where((e)=>e['kind']=='meal')){final m=s.members.where((m)=>m['id']==e['member_id']).toList();meals.appendRow([TextCellValue(e['date'].toString()),TextCellValue(m.isEmpty?'Removed member':m.first['name'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
@@ -1202,8 +1202,9 @@ class _MemberRecord{final String name;final double deposit,meals,cost,share,bala
 Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_MemberRecord> rows,[String template='Arctic Professional'])async{
   final doc=pw.Document();
   final fmt=DateFormat('MMMM yyyy').format(selected);
-  final accent=template=='Executive Luxury'?PdfColors.brown900:template=='Modern Analytics'?PdfColors.blue800:template=='Minimal Clean'?PdfColors.grey800:PdfColors.cyan800;
-  final pale=template=='Executive Luxury'?PdfColors.brown50:template=='Modern Analytics'?PdfColors.blue50:template=='Minimal Clean'?PdfColors.grey100:PdfColors.cyan50;
+  final isGlassy=template=='Glassy Crystal';
+  final accent=isGlassy?PdfColors.blueGrey800:template=='Executive Luxury'?PdfColors.brown900:template=='Modern Analytics'?PdfColors.blue800:template=='Minimal Clean'?PdfColors.grey800:PdfColors.cyan800;
+  final pale=isGlassy?PdfColor(0.88,0.95,0.98):template=='Executive Luxury'?PdfColors.brown50:template=='Modern Analytics'?PdfColors.blue50:template=='Minimal Clean'?PdfColors.grey100:PdfColors.cyan50;
   final baz=s.entries.where((e)=>e['kind']=='bazar').toList();
   final extras=s.entries.where((e)=>e['kind']=='extra').toList();
   String pdfMoney(num n) => n.toStringAsFixed(2);
@@ -1221,6 +1222,39 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?accent:(shaded?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?PdfColors.white:PdfColors.grey900,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
     return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
   }
+
+  final monthFirst=DateTime(selected.year,selected.month,1);
+  final monthDays=DateTime(selected.year,selected.month+1,0).day;
+  final mealAmounts=<String,double>{};
+  final mealTotals=<int,double>{};
+  for(final entry in s.entries.where((e)=>e['kind']=='meal')){
+    final id=entry['member_id'] as int?;
+    if(id==null) continue;
+    final day=DateTime.tryParse(entry['date'].toString())?.day;
+    if(day==null) continue;
+    final title=entry['title'].toString();
+    final amount=(entry['amount'] as num).toDouble();
+    mealTotals[id]=(mealTotals[id]??0)+amount;
+    if(title=='Lunch'||title=='Dinner'||title=='Meal Calc'){
+      final line=title=='Lunch'?'Lunch':'Dinner';
+      final key='$id|$line|$day';
+      mealAmounts[key]=(mealAmounts[key]??0)+amount;
+    }
+  }
+  String mealValue(double value)=>value==0?'':value.toStringAsFixed(value%1==0?0:1);
+  final mealGridRows=<List<String>>[];
+  for(final member in s.members){
+    final id=member['id'] as int;
+    for(final type in const ['Lunch','Dinner']){
+      mealGridRows.add([
+        pdfText(member['name'].toString()),
+        type,
+        for(var day=1;day<=monthDays;day++) mealValue(mealAmounts['$id|$type|$day']??0),
+        type=='Lunch'?mealValue(mealTotals[id]??0):''
+      ]);
+    }
+  }
+
   final depositTotals=s.members.map((m){final id=m['id'] as int;return [pdfText(m['name'].toString()),pdfMoney(s.sumFor('deposit',id))];}).toList();
   doc.addPage(pw.MultiPage(
     pageFormat:PdfPageFormat.a4,
@@ -1228,7 +1262,7 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     header:(ctx)=>pw.Container(alignment:pw.Alignment.centerRight,child:pw.Text('MMS - MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600,fontWeight:pw.FontWeight.bold))),
     footer:(ctx)=>pw.Container(alignment:pw.Alignment.center,padding:const pw.EdgeInsets.only(top:8),decoration:const pw.BoxDecoration(border:pw.Border(top:pw.BorderSide(color:PdfColors.grey300))),child:pw.Text('Monthly report - $fmt - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600))),
     build:(ctx)=>[
-      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white))])),
+      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:isGlassy?pw.BoxDecoration(gradient:pw.LinearGradient(begin:pw.Alignment.topLeft,end:pw.Alignment.bottomRight,colors:[PdfColor(0.78,0.91,0.97),PdfColor(0.91,0.96,0.99),PdfColor(0.69,0.84,0.92)]),border:pw.Border.all(color:PdfColors.white,width:2),borderRadius:pw.BorderRadius.circular(12)):pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white))])),
       pw.SizedBox(height:14),
       pw.Table(children:[pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('TOTAL DEPOSITS',pdfMoney(s.deposits))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('TOTAL BAZAR',pdfMoney(s.bazar)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('EXTRAS / BIBID',pdfMoney(s.extras))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('MEAL RATE',pdfMoney(s.rate)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5),child:infoCard('TOTAL MEALS',s.meals.toStringAsFixed(1))),pw.Padding(padding:const pw.EdgeInsets.only(left:5),child:infoCard('REMAINING MONEY',pdfMoney(s.deposits-s.bazar-s.extras)))])]),
       heading('INDIVIDUAL TOTAL DEPOSITS'),
@@ -1243,6 +1277,60 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:PdfColors.grey100,borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Calculation notes',style:pw.TextStyle(fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey800))]) )
     ]
   ));
+
+  // The day-by-day meal matrix is printed separately in landscape so every
+  // calendar day remains visible without dropping columns.
+  doc.addPage(pw.MultiPage(
+    pageFormat:PdfPageFormat.a3.landscape,
+    margin:const pw.EdgeInsets.fromLTRB(22,26,22,28),
+    header:(ctx)=>pw.Container(
+      padding:const pw.EdgeInsets.only(bottom:8),
+      child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
+        pw.Text('TOTAL MEALS OF EVERY MEMBER',style:pw.TextStyle(fontSize:13,fontWeight:pw.FontWeight.bold,color:accent)),
+        pw.Text(fmt,style:pw.TextStyle(fontSize:9,color:PdfColors.grey700))
+      ])
+    ),
+    footer:(ctx)=>pw.Container(
+      alignment:pw.Alignment.center,
+      padding:const pw.EdgeInsets.only(top:6),
+      child:pw.Text('Meal details - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:7,color:PdfColors.grey600))
+    ),
+    build:(ctx)=>[
+      pw.Table(
+        border:pw.TableBorder.all(color:isGlassy?PdfColors.blueGrey200:PdfColors.grey300,width:.45),
+        columnWidths:{
+          0:const pw.FixedColumnWidth(92),
+          1:const pw.FixedColumnWidth(38),
+          for(var d=1;d<=monthDays;d++) d+1:const pw.FlexColumnWidth(1),
+          monthDays+2:const pw.FixedColumnWidth(42),
+        },
+        children:[
+          pw.TableRow(
+            decoration:pw.BoxDecoration(color:isGlassy?PdfColor(0.72,0.86,0.92):accent),
+            children:[
+              'Member','Meal',
+              for(var d=1;d<=monthDays;d++) '$d',
+              'TM'
+            ].map((value)=>pw.Container(
+              alignment:pw.Alignment.center,
+              padding:const pw.EdgeInsets.symmetric(vertical:5,horizontal:1),
+              child:pw.Text(value,style:pw.TextStyle(fontSize:6.2,fontWeight:pw.FontWeight.bold,color:isGlassy?PdfColors.blueGrey900:PdfColors.white))
+            )).toList()
+          ),
+          for(var ri=0;ri<mealGridRows.length;ri++)
+            pw.TableRow(
+              decoration:pw.BoxDecoration(color:ri.isEven?(isGlassy?PdfColor(0.94,0.97,0.99):PdfColors.white):PdfColors.grey100),
+              children:mealGridRows[ri].asMap().entries.map((cell)=>pw.Container(
+                alignment:cell.key==0?pw.Alignment.centerLeft:pw.Alignment.center,
+                padding:const pw.EdgeInsets.symmetric(vertical:4,horizontal:1),
+                child:pw.Text(cell.value, maxLines:1,style:pw.TextStyle(fontSize:cell.key<2?6.2:5.8,fontWeight:cell.key==0||cell.key==1||cell.key==mealGridRows[ri].length-1?pw.FontWeight.bold:pw.FontWeight.normal,color:PdfColors.grey900))
+              )).toList()
+            )
+        ]
+      )
+    ]
+  ));
+
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
 }
 
