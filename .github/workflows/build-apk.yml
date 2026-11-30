@@ -8,101 +8,157 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build MMS Android APK
     runs-on: ubuntu-latest
 
     steps:
-      # Get source code
+      # 1. Download project
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Install Java
+      # 2. Install Java
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # Install Flutter
+      # 3. Install Flutter
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # Generate Android project
-      - name: Generate Android project files
+      # 4. Generate Android project
+      - name: Generate Android project
         run: flutter create . --platforms=android --project-name mms
 
-      # Set application name
+      # 5. Set application name
       - name: Set app display name
         run: |
           sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
 
-      # Fix Android API compatibility
-      - name: Set Android compile SDK 36
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
+      # 6. Download Flutter dependencies
+      - name: Install dependencies
+        run: flutter pub get
 
-          files = [
+      # 7. Fix API 36 in the application AND file_picker plugin
+      - name: Fix Android compile SDK
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          def update_compile_sdk(path):
+              content = path.read_text()
+
+              pattern = re.compile(
+                  r"(?m)^(\s*)compileSdk(?:Version)?\s*"
+                  r"(?:=\s*)?(?:flutter\.compileSdkVersion|\d+)"
+              )
+
+              if path.suffix == ".kts":
+                  replacement = r"\1compileSdk = 36"
+              else:
+                  replacement = r"\1compileSdkVersion 36"
+
+              updated, count = pattern.subn(
+                  replacement, content, count=1
+              )
+
+              if count == 0:
+                  raise RuntimeError(
+                      f"Could not update compileSdk in {path}"
+                  )
+
+              path.write_text(updated)
+              print(f"SUCCESS: {path} now uses API 36")
+
+          # Update main Android application
+          app_candidates = [
               Path("android/app/build.gradle"),
               Path("android/app/build.gradle.kts"),
           ]
 
-          found = False
+          app_gradle = next(
+              (p for p in app_candidates if p.exists()), None
+          )
 
-          for path in files:
-              if not path.exists():
-                  continue
+          if app_gradle is None:
+              raise SystemExit("Android app Gradle file not found")
 
-              content = path.read_text()
+          update_compile_sdk(app_gradle)
 
-              updated, count = re.subn(
-                  r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?(?:flutter\.compileSdkVersion|\d+)",
-                  r"\1compileSdk = 36",
-                  content,
-                  count=1
+          # Find file_picker in Pub cache
+          pub_cache = Path(
+              os.environ.get(
+                  "PUB_CACHE",
+                  str(Path.home() / ".pub-cache")
+              )
+          )
+
+          plugin_files = []
+
+          for pattern in [
+              "hosted/pub.dev/file_picker-*/android/build.gradle",
+              "hosted/pub.dev/file_picker-*/android/build.gradle.kts",
+          ]:
+              plugin_files.extend(pub_cache.glob(pattern))
+
+          if not plugin_files:
+              raise SystemExit(
+                  "ERROR: file_picker Gradle file not found in Pub cache"
               )
 
-              if count:
-                  path.write_text(updated)
-                  print(f"Updated {path} to compileSdk 36")
-                  found = True
-                  break
+          # Update every resolved file_picker version found
+          for plugin_gradle in plugin_files:
+              update_compile_sdk(plugin_gradle)
 
-          if not found:
-              raise SystemExit("ERROR: compileSdk setting not found!")
+          print("Android API 36 configuration completed.")
           PY
 
-      # Install dependencies
-      - name: Install dependencies
-        run: flutter pub get
-
-      # Format Dart files
-      - name: Format Dart files
-        run: dart format .
-
-      # Remove invalid generated test
+      # 8. Remove invalid generated Flutter template test
       - name: Remove invalid generated test
         run: rm -f test/widget_test.dart
 
-      # Analyze project
-      - name: Analyze project
+      # 9. Format Dart code
+      - name: Format Dart files
+        run: dart format .
+
+      # 10. Analyze application
+      - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # Run actual project tests
-      - name: Run tests
+      # 11. Run actual application tests
+      - name: Run Flutter tests
         run: flutter test
 
-      # Build release APK
+      # 12. Build release APK
       - name: Build release APK
         run: flutter build apk --release
 
-      # Upload APK
+      # 13. Verify APK exists
+      - name: Verify APK
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated!"
+            exit 1
+          fi
+
+          echo "APK successfully generated."
+          ls -lh "$APK"
+
+      # 14. Upload APK
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -110,3 +166,4 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
+          
