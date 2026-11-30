@@ -44,7 +44,7 @@ class _HomeState extends State<Home> {
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
   @override Widget build(BuildContext context) => Scaffold(
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
-    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:(){Navigator.pop(context);_restoreBackup();})) ]),
+    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:const Text('Switch theme'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   );
@@ -65,12 +65,22 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> _restoreBackup() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['db', 'sqlite'],
-      allowMultiple: false,
-      withData: false,
-    );
+    FilePickerResult? picked;
+    try {
+      picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['db', 'sqlite'],
+        allowMultiple: false,
+        withData: false,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open backup file picker: $e')),
+        );
+      }
+      return;
+    }
     if (picked == null || picked.files.isEmpty) return;
     final backupPath = picked.files.single.path;
     if (backupPath == null) {
@@ -1353,27 +1363,29 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     ]
   ));
 
-  // Portrait monthly matrix. Each member has ONE grouped heading cell
-  // spanning the visual width of two sub-columns: Lunch and Dinner.
-  pw.Widget matrixCell(
+
+  // Landscape monthly matrix matching the reference layout:
+  // Member | Meal | day numbers ... | TM
+  // Each member occupies one merged-height cell with Lunch and Dinner rows.
+  pw.Widget gridCell(
     String value, {
-    bool header=false,
-    bool bold=false,
-    bool dayLabel=false,
+    bool header = false,
+    bool bold = false,
+    bool member = false,
   }) {
     return pw.Container(
       alignment: pw.Alignment.center,
-      padding: const pw.EdgeInsets.symmetric(horizontal: 1, vertical: 3),
-      color: header ? accent : PdfColors.white,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+      color: header || member ? accent : PdfColors.white,
       child: pw.Text(
         value,
         textAlign: pw.TextAlign.center,
         maxLines: 2,
         overflow: pw.TextOverflow.clip,
         style: pw.TextStyle(
-          fontSize: header ? 5.2 : 5.8,
-          color: header ? PdfColors.white : PdfColors.grey900,
-          fontWeight: header || bold || dayLabel
+          fontSize: header ? 6.2 : 6.5,
+          color: header || member ? PdfColors.white : PdfColors.grey900,
+          fontWeight: header || bold || member
               ? pw.FontWeight.bold
               : pw.FontWeight.normal,
         ),
@@ -1381,135 +1393,143 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     );
   }
 
-  pw.Widget memberHeader(String name) {
-    return pw.Container(
-      color: accent,
-      child: pw.Column(
-        mainAxisSize: pw.MainAxisSize.min,
+  final detailColumnWidths = <int, pw.TableColumnWidth>{
+    0: const pw.FixedColumnWidth(34),
+    for (var day = 1; day <= monthDays; day++)
+      day: const pw.FlexColumnWidth(1),
+    monthDays + 1: const pw.FixedColumnWidth(28),
+  };
+
+  pw.Widget detailTableHeader() => pw.Table(
+    border: pw.TableBorder.all(color: PdfColors.grey400, width: .45),
+    defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+    columnWidths: detailColumnWidths,
+    children: [
+      pw.TableRow(
+        children: [
+          gridCell('Meal', header: true),
+          for (var day = 1; day <= monthDays; day++)
+            gridCell(day.toString(), header: true),
+          gridCell('TM', header: true),
+        ],
+      ),
+    ],
+  );
+
+  pw.Widget memberDetailTable(int memberId) {
+    final lunchCells = <pw.Widget>[
+      gridCell('Lunch'),
+      for (var day = 1; day <= monthDays; day++)
+        gridCell(mealValue(lunchAmounts['$memberId|$day'] ?? 0)),
+      gridCell(mealValue(lunchTotals[memberId] ?? 0), bold: true),
+    ];
+    final dinnerCells = <pw.Widget>[
+      gridCell('Dinner'),
+      for (var day = 1; day <= monthDays; day++)
+        gridCell(mealValue(dinnerAmounts['$memberId|$day'] ?? 0)),
+      // TM is the combined Lunch + Dinner total, shown once per member.
+      gridCell(''),
+    ];
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey400, width: .45),
+      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+      columnWidths: detailColumnWidths,
+      children: [
+        pw.TableRow(children: lunchCells),
+        pw.TableRow(children: dinnerCells),
+      ],
+    );
+  }
+
+  final memberTableRows = <pw.TableRow>[
+    pw.TableRow(
+      children: [
+        gridCell('Member', header: true),
+        detailTableHeader(),
+      ],
+    ),
+    for (final member in s.members)
+      pw.TableRow(
         children: [
           pw.Container(
-            width: double.infinity,
             alignment: pw.Alignment.center,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+            color: pale,
             child: pw.Text(
-              pdfText(name),
+              pdfText(member['name'].toString()),
               textAlign: pw.TextAlign.center,
-              maxLines: 2,
+              maxLines: 3,
               overflow: pw.TextOverflow.clip,
               style: pw.TextStyle(
-                fontSize: 5.2,
-                color: PdfColors.white,
+                fontSize: 7,
                 fontWeight: pw.FontWeight.bold,
+                color: PdfColors.grey900,
               ),
             ),
           ),
-          pw.Row(
-            children: [
-              pw.Expanded(child: matrixCell('Lunch', header: true)),
-              pw.Expanded(child: matrixCell('Dinner', header: true)),
-            ],
-          ),
+          memberDetailTable(member['id'] as int),
         ],
       ),
-    );
-  }
-
-  pw.Widget memberValues(double lunch, double dinner, {bool bold=false}) {
-    return pw.Row(
-      children: [
-        pw.Expanded(child: matrixCell(mealValue(lunch), bold: bold)),
-        pw.Expanded(child: matrixCell(mealValue(dinner), bold: bold)),
-      ],
-    );
-  }
-
-  final matrixColumnWidths=<int,pw.TableColumnWidth>{
-    0: const pw.FixedColumnWidth(25),
-  };
-  for(var index=0;index<s.members.length;index++){
-    matrixColumnWidths[index+1]=const pw.FlexColumnWidth(1);
-  }
-
-  final matrixRows=<pw.TableRow>[
-    // Day plus one merged/grouped header cell for each member.
-    pw.TableRow(
-      children:[
-        matrixCell('Day',header:true),
-        for(final member in s.members)
-          memberHeader(member['name'].toString()),
-      ],
-    ),
-
-    // One row per calendar day, with Lunch and Dinner inside each member group.
-    for(var day=1;day<=monthDays;day++)
-      pw.TableRow(
-        decoration: pw.BoxDecoration(
-          color:day.isEven?PdfColors.grey100:PdfColors.white,
-        ),
-        children:[
-          matrixCell(day.toString().padLeft(2,'0'),dayLabel:true),
-          for(final member in s.members)
-            memberValues(
-              lunchAmounts['${member['id']}|$day']??0,
-              dinnerAmounts['${member['id']}|$day']??0,
-            ),
-        ],
-      ),
-
-    // Final row: each member's monthly Lunch and Dinner totals.
-    pw.TableRow(
-      children:[
-        matrixCell('Total',header:true),
-        for(final member in s.members)
-          memberValues(
-            lunchTotals[member['id'] as int]??0,
-            dinnerTotals[member['id'] as int]??0,
-            bold:true,
-          ),
-      ],
-    ),
   ];
 
+  // Keep the PDF page portrait, but rotate the complete report block
+  // (title, month label, headers and table) 90 degrees counter-clockwise.
+  // The landscape-sized block is centered so its rotated bounds fit the
+  // printable area of a portrait A4 sheet.
   doc.addPage(
     pw.Page(
-      pageFormat:PdfPageFormat.a4,
-      margin:const pw.EdgeInsets.fromLTRB(14,18,14,18),
-      build:(ctx)=>pw.Column(
-        crossAxisAlignment:pw.CrossAxisAlignment.stretch,
-        children:[
-          pw.Row(
-            mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,
-            children:[
-              pw.Text(
-                'TOTAL MEALS OF EVERY MEMBER',
-                style:pw.TextStyle(
-                  fontSize:11,
-                  fontWeight:pw.FontWeight.bold,
-                  color:accent,
+      pageFormat: PdfPageFormat.a4,
+      margin: pw.EdgeInsets.zero,
+      build: (ctx) => pw.Center(
+        child: pw.Transform.rotate(
+          angle: -1.5707963267948966,
+          child: pw.Container(
+            width: PdfPageFormat.a4.height - 36,
+            height: PdfPageFormat.a4.width - 28,
+            padding: const pw.EdgeInsets.fromLTRB(14, 18, 14, 18),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'TOTAL MEALS OF EVERY MEMBER',
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                        color: accent,
+                      ),
+                    ),
+                    pw.Text(
+                      fmt,
+                      style: const pw.TextStyle(
+                        fontSize: 7,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              pw.Text(
-                fmt,
-                style:const pw.TextStyle(
-                  fontSize:7,
-                  color:PdfColors.grey700,
+                pw.SizedBox(height: 7),
+                pw.Expanded(
+                  child: pw.Table(
+                    border: pw.TableBorder.all(
+                      color: PdfColors.grey400,
+                      width: .55,
+                    ),
+                    defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+                    columnWidths: const <int, pw.TableColumnWidth>{
+                      0: pw.FixedColumnWidth(62),
+                      1: pw.FlexColumnWidth(),
+                    },
+                    children: memberTableRows,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          pw.SizedBox(height:6),
-          pw.Expanded(
-            child:pw.Table(
-              border:pw.TableBorder.all(
-                color:PdfColors.grey400,
-                width:.4,
-              ),
-              defaultVerticalAlignment:pw.TableCellVerticalAlignment.middle,
-              columnWidths:matrixColumnWidths,
-              children:matrixRows,
+              ],
             ),
           ),
-        ],
+        ),
       ),
     ),
   );
