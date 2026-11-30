@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 jobs:
@@ -14,59 +13,49 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Setup Java
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Setup Flutter
-      - name: Setup Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 4. Generate missing Android project
       - name: Generate Android project files
-        run: flutter create --platforms=android --project-name mms .
+        run: flutter create . --platforms=android --project-name mms
 
-      # 5. Set application name
       - name: Set app display name
         run: |
           sed -i 's/android:label="mms"/android:label="MMS"/' android/app/src/main/AndroidManifest.xml
 
-      # 6. Install dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 7. Format Dart files
       - name: Format Dart files
         run: dart format .
 
-      # 8. Analyze project
+      # Remove the broken generated template test
+      - name: Remove invalid generated test
+        run: rm -f test/widget_test.dart
+
       - name: Analyze project
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      # 9. Run tests
+      # Keep the actual MMS helper tests
       - name: Run tests
         run: flutter test
 
-      # 10. Clean previous build
-      - name: Clean Flutter build
-        run: flutter clean
-
-      # 11. Build release APK
       - name: Build release APK
         run: flutter build apk --release
 
-      # 12. Upload APK
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MMS-Android-APK
