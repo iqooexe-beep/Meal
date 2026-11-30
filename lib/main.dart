@@ -269,7 +269,39 @@ class _EntryPageState extends State<EntryPage> {
               ),
               if (rows.isEmpty)
                 const _Empty('No entries for this month.'),
-              ...rows.map((entry) {
+              if (widget.kind == 'deposit') ...[
+                if (rows.isNotEmpty)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columns: const [
+                        DataColumn(label: Text('Date')),
+                        DataColumn(label: Text('Member')),
+                        DataColumn(label: Text('Amount')),
+                        DataColumn(label: Text('Action')),
+                      ],
+                      rows: rows.map((entry) {
+                        final matchingMember = members.where((m) => m['id'] == entry['member_id']).toList();
+                        return DataRow(cells: [
+                          DataCell(Text(dateText(entry['date'].toString()))),
+                          DataCell(Text(matchingMember.isEmpty ? 'Member removed' : matchingMember.first['name'].toString())),
+                          DataCell(Text(money(entry['amount']), style: const TextStyle(fontWeight: FontWeight.bold))),
+                          DataCell(IconButton(
+                            tooltip: 'Delete deposit',
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                            onPressed: () async {
+                              if (await confirm(context, 'Delete deposit?', 'This deposit record will be permanently deleted.')) {
+                                await Store.instance.deleteEntry(entry['id']);
+                                widget.onRefresh();
+                                if (mounted) setState(() {});
+                              }
+                            },
+                          )),
+                        ]);
+                      }).toList(),
+                    ),
+                  ),
+              ] else ...rows.map((entry) {
                 final matchingMember = members
                     .where((m) => m['id'] == entry['member_id'])
                     .toList();
@@ -523,10 +555,221 @@ class _EntryPageState extends State<EntryPage> {
   }
 }
 
-class MealsPage extends StatefulWidget{final String month;final List<Map<String,dynamic>> members;final VoidCallback onRefresh;const MealsPage({super.key,required this.month,required this.members,required this.onRefresh});@override State<MealsPage> createState()=>_MealsPageState();}
-class _MealsPageState extends State<MealsPage>{late String date;String session='Both';final Map<int,double> qty={};bool saving=false;@override void initState(){super.initState();date=_defaultDate(widget.month);_defaults();}void _defaults(){for(final m in widget.members){qty.putIfAbsent(m['id'] as int,()=>1);}}@override void didUpdateWidget(covariant MealsPage oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.month!=widget.month){date=_defaultDate(widget.month);qty.clear();_defaults();}}double _value(int id)=>qty[id]??1;void _change(int id,double d)=>setState(()=>qty[id]=((_value(id)+d).clamp(0,70)).toDouble());
-@override Widget build(BuildContext context)=>FutureBuilder<List<Map<String,dynamic>>>(future:Store.instance.entries(widget.month,'meal'),builder:(c,s){final rows=s.data??[];final day=rows.where((e)=>e['date']==date).toList();final existing=<String,Map<int,double>>{'Lunch':{},'Dinner':{}};for(final e in day){final id=e['member_id'] as int?;if(id!=null){final k=e['title']=='Dinner'?'Dinner':'Lunch';existing[k]![id]=(e['amount'] as num).toDouble();}}return ListView(padding:const EdgeInsets.all(16),children:[Row(children:[const Spacer(),_DateField(month:widget.month,value:date,onChanged:(v)=>setState(()=>date=v))]),const SizedBox(height:14),SegmentedButton<String>(segments:const [ButtonSegment(value:'Lunch',label:Text('Lunch'),icon:Icon(Icons.wb_sunny_outlined)),ButtonSegment(value:'Dinner',label:Text('Dinner'),icon:Icon(Icons.nightlight_outlined)),ButtonSegment(value:'Both',label:Text('Both'),icon:Icon(Icons.restaurant))],selected:{session},onSelectionChanged:(v)=>setState(()=>session=v.first)),const SizedBox(height:12),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>1)),icon:const Icon(Icons.select_all),label:const Text('Select All · 1'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:()=>setState(()=>qty.updateAll((k,v)=>0)),icon:const Icon(Icons.clear_all),label:const Text('Clear All · 0')))]),const SizedBox(height:10),if(widget.members.isEmpty)const _Empty('Add members first in the Members section.'),...widget.members.map((m){final id=m['id'] as int;final q=_value(id);return Card(child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),child:Row(children:[CircleAvatar(child:Text(m['name'].toString().isEmpty?'?':m['name'].toString()[0].toUpperCase())),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['name'],style:const TextStyle(fontWeight:FontWeight.w600)),Text('Saved today: L ${existing['Lunch']![id]??0} · D ${existing['Dinner']![id]??0}',style:Theme.of(context).textTheme.bodySmall)])),IconButton(tooltip:'Decrease by 0.5',onPressed:()=>_change(id,-0.5),icon:const Icon(Icons.remove_circle_outline)),SizedBox(width:28,child:Text(q.toStringAsFixed(q%1==0?0:1),textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),IconButton(tooltip:'Increase by 0.5',onPressed:()=>_change(id,0.5),icon:const Icon(Icons.add_circle_outline))])));}),const SizedBox(height:12),FilledButton.icon(onPressed:saving||widget.members.isEmpty?null:()=>_save(rows,existing),icon:const Icon(Icons.save),label:Text(saving?'Saving...':'Save All')),const SizedBox(height:20),Text('Monthly meal totals',style:Theme.of(context).textTheme.titleLarge),...widget.members.map((m){final id=m['id'] as int;final total=rows.where((e)=>e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());return ListTile(title:Text(m['name']),trailing:Text(total.toStringAsFixed(total%1==0?0:1),style:const TextStyle(fontWeight:FontWeight.bold)));})]);});
-Future<void> _save(List<Map<String,dynamic>> rows,Map<String,Map<int,double>> existing)async{setState(()=>saving=true);try{final selected=session=='Both'?['Lunch','Dinner']:[session];for(final m in widget.members){final id=m['id'] as int;final current=rows.where((e)=>e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble());final replacing=selected.fold(0.0,(a,k)=>a+(existing[k]![id]??0.0));final proposed=selected.length*_value(id);if(current-replacing+proposed>70.0001){toast(context,'${m['name']} would exceed the 70-meal monthly limit.');return;}}for(final k in selected){final values=<int,double>{for(final m in widget.members)m['id'] as int:_value(m['id'] as int)};await Store.instance.saveMealSession(widget.month,date,k,values);}widget.onRefresh();if(mounted)toast(context,'${selected.join(' + ')} meals saved successfully.');}finally{if(mounted)setState(()=>saving=false);}}
+class MealsPage extends StatefulWidget {
+  final String month;
+  final List<Map<String, dynamic>> members;
+  final VoidCallback onRefresh;
+  const MealsPage({super.key, required this.month, required this.members, required this.onRefresh});
+  @override
+  State<MealsPage> createState() => _MealsPageState();
+}
+
+class _MealsPageState extends State<MealsPage> {
+  late String date;
+  String session = 'Both';
+  final Map<int, double> qty = {};
+  bool saving = false;
+  int? calcMember;
+  final calcAmountCtl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    date = _defaultDate(widget.month);
+    _defaults();
+  }
+
+  void _defaults() {
+    for (final m in widget.members) {
+      qty.putIfAbsent(m['id'] as int, () => 1);
+    }
+    if (calcMember == null && widget.members.isNotEmpty) {
+      calcMember = widget.members.first['id'] as int;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MealsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.month != widget.month) {
+      date = _defaultDate(widget.month);
+      qty.clear();
+    }
+    _defaults();
+  }
+
+  @override
+  void dispose() {
+    calcAmountCtl.dispose();
+    super.dispose();
+  }
+
+  double _value(int id) => qty[id] ?? 1;
+  void _change(int id, double delta) => setState(() => qty[id] = ((_value(id) + delta).clamp(0, 70)).toDouble());
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: Store.instance.entries(widget.month, 'meal'),
+    builder: (context, snapshot) {
+      final rows = snapshot.data ?? [];
+      final day = rows.where((e) => e['date'] == date).toList();
+      final existing = <String, Map<int, double>>{'Lunch': {}, 'Dinner': {}};
+      for (final e in day) {
+        final id = e['member_id'] as int?;
+        if (id != null && (e['title'] == 'Lunch' || e['title'] == 'Dinner')) {
+          existing[e['title']]![id] = (e['amount'] as num).toDouble();
+        }
+      }
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Row(children: [const Spacer(), _DateField(month: widget.month, value: date, onChanged: (v) => setState(() => date = v))]),
+        const SizedBox(height: 14),
+        Text('Daily meals', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'Lunch', label: Text('Lunch'), icon: Icon(Icons.wb_sunny_outlined)),
+            ButtonSegment(value: 'Dinner', label: Text('Dinner'), icon: Icon(Icons.nightlight_outlined)),
+            ButtonSegment(value: 'Both', label: Text('Both'), icon: Icon(Icons.restaurant)),
+          ],
+          selected: {session},
+          onSelectionChanged: (v) => setState(() => session = v.first),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 1)), icon: const Icon(Icons.select_all), label: const Text('Select All 1'))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton.icon(onPressed: widget.members.isEmpty ? null : () => setState(() => qty.updateAll((k, v) => 0)), icon: const Icon(Icons.clear_all), label: const Text('Clear All 0'))),
+        ]),
+        const SizedBox(height: 10),
+        if (widget.members.isEmpty) const _Empty('Add members first in the Members section.'),
+        ...widget.members.map((m) {
+          final id = m['id'] as int;
+          final q = _value(id);
+          return Card(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Row(children: [
+            CircleAvatar(child: Text(m['name'].toString().isEmpty ? '?' : m['name'].toString()[0].toUpperCase())),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(m['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text('Saved today: L ${existing['Lunch']![id] ?? 0}  D ${existing['Dinner']![id] ?? 0}', style: Theme.of(context).textTheme.bodySmall),
+            ])),
+            IconButton(tooltip: 'Decrease by 0.5', onPressed: () => _change(id, -0.5), icon: const Icon(Icons.remove_circle_outline)),
+            SizedBox(width: 28, child: Text(q.toStringAsFixed(q % 1 == 0 ? 0 : 1), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+            IconButton(tooltip: 'Increase by 0.5', onPressed: () => _change(id, 0.5), icon: const Icon(Icons.add_circle_outline)),
+          ])));
+        }),
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: saving || widget.members.isEmpty ? null : () => _save(rows, existing), icon: const Icon(Icons.save), label: Text(saving ? 'Saving...' : 'Save Daily Meals')),
+        const SizedBox(height: 24),
+        Text('Meal Calc', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text('Add a custom meal quantity for one selected member.'),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<int>(
+          value: widget.members.any((m) => m['id'] == calcMember) ? calcMember : null,
+          decoration: const InputDecoration(labelText: 'Select member'),
+          items: widget.members.map((m) => DropdownMenuItem<int>(value: m['id'] as int, child: Text(m['name'].toString()))).toList(),
+          onChanged: (v) => setState(() => calcMember = v),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: calcAmountCtl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+          decoration: const InputDecoration(labelText: 'Meal quantity', hintText: 'Example: 2.5 or 7'),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(onPressed: widget.members.isEmpty ? null : _addCalculatedMeal, icon: const Icon(Icons.calculate_outlined), label: const Text('Add Meal Calc')),
+        const SizedBox(height: 22),
+        Text('Meal details', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        _mealDetailsTable(context, rows),
+      ]);
+    },
+  );
+
+  Future<void> _addCalculatedMeal() async {
+    final amount = double.tryParse(calcAmountCtl.text.trim());
+    if (calcMember == null || !widget.members.any((m) => m['id'] == calcMember)) {
+      toast(context, 'Select a member first.');
+      return;
+    }
+    if (amount == null || amount <= 0) {
+      toast(context, 'Enter a valid meal quantity.');
+      return;
+    }
+    final current = await Store.instance.memberMealTotal(widget.month, calcMember!);
+    if (current + amount > 70.0001) {
+      toast(context, 'This member would exceed the 70-meal monthly limit.');
+      return;
+    }
+    await Store.instance.addEntry(widget.month, 'meal', 'Meal Calc', amount, date, memberId: calcMember);
+    calcAmountCtl.clear();
+    widget.onRefresh();
+    if (mounted) setState(() {});
+    if (mounted) toast(context, 'Custom meals added successfully.');
+  }
+
+  Widget _mealDetailsTable(BuildContext context, List<Map<String, dynamic>> rows) {
+    if (widget.members.isEmpty) return const _Empty('No members to show.');
+    final first = DateTime.parse('${widget.month}-01');
+    final days = DateTime(first.year, first.month + 1, 0).day;
+    final amounts = <String, double>{};
+    for (final entry in rows) {
+      final id = entry['member_id'];
+      final day = DateTime.parse(entry['date'].toString()).day;
+      final title = entry['title'].toString();
+      if (title == 'Lunch' || title == 'Dinner' || title == 'Meal Calc') {
+        final key = '$id|$title|$day';
+        amounts[key] = (amounts[key] ?? 0) + (entry['amount'] as num).toDouble();
+      }
+    }
+    String display(double value) => value == 0 ? '-' : value.toStringAsFixed(value % 1 == 0 ? 0 : 1);
+    final columns = <DataColumn>[
+      const DataColumn(label: Text('Member')),
+      const DataColumn(label: Text('Meal')),
+      for (var d = 1; d <= days; d++) DataColumn(label: Text('$d')),
+    ];
+    final dataRows = <DataRow>[];
+    for (final member in widget.members) {
+      final id = member['id'] as int;
+      for (final mealType in ['Lunch', 'Dinner', 'Meal Calc']) {
+        dataRows.add(DataRow(cells: [
+          DataCell(Text(mealType == 'Lunch' ? member['name'].toString() : '')),
+          DataCell(Text(mealType)),
+          for (var d = 1; d <= days; d++) DataCell(Text(display(amounts['$id|$mealType|$d'] ?? 0))),
+        ]));
+      }
+    }
+    return SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
+      columnSpacing: 14, headingRowHeight: 42, dataRowMinHeight: 38, dataRowMaxHeight: 42,
+      columns: columns, rows: dataRows,
+    ));
+  }
+
+  Future<void> _save(List<Map<String, dynamic>> rows, Map<String, Map<int, double>> existing) async {
+    setState(() => saving = true);
+    try {
+      final selected = session == 'Both' ? ['Lunch', 'Dinner'] : [session];
+      for (final m in widget.members) {
+        final id = m['id'] as int;
+        final current = rows.where((e) => e['member_id'] == id).fold<double>(0, (a, e) => a + (e['amount'] as num).toDouble());
+        final replacing = selected.fold<double>(0, (a, k) => a + (existing[k]![id] ?? 0));
+        final proposed = selected.length * _value(id);
+        if (current - replacing + proposed > 70.0001) {
+          toast(context, '${m['name']} would exceed the 70-meal monthly limit.');
+          return;
+        }
+      }
+      for (final k in selected) {
+        final values = <int, double>{for (final m in widget.members) m['id'] as int: _value(m['id'] as int)};
+        await Store.instance.saveMealSession(widget.month, date, k, values);
+      }
+      widget.onRefresh();
+      if (mounted) toast(context, '${selected.join(' and ')} meals saved successfully.');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
 }
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
@@ -545,15 +788,18 @@ class _MemberRecord{final String name;final double deposit,meals,cost,share,bala
 Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_MemberRecord> rows,[String template='Arctic Professional'])async{
   final doc=pw.Document();
   final fmt=DateFormat('MMMM yyyy').format(selected);
-  final logoBytes=(await rootBundle.load('assets/mms_logo.png')).buffer.asUint8List();
-  final logo=pw.MemoryImage(logoBytes);
   final accent=template=='Executive Luxury'?PdfColors.brown900:template=='Modern Analytics'?PdfColors.blue800:template=='Minimal Clean'?PdfColors.grey800:PdfColors.cyan800;
   final pale=template=='Executive Luxury'?PdfColors.brown50:template=='Modern Analytics'?PdfColors.blue50:template=='Minimal Clean'?PdfColors.grey100:PdfColors.cyan50;
-  final deposits=s.entries.where((e)=>e['kind']=='deposit').toList();
   final baz=s.entries.where((e)=>e['kind']=='bazar').toList();
   final extras=s.entries.where((e)=>e['kind']=='extra').toList();
   String pdfMoney(num n) => n.toStringAsFixed(2);
-  String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return m.isEmpty?'Removed member':m.first['name'].toString();}
+  String pdfText(String value) => value
+      .replaceAll('×', 'x')
+      .replaceAll('−', '-')
+      .replaceAll('÷', '/')
+      .replaceAll('৳', '')
+      .replaceAll(RegExp(r'[^\x20-\x7E]'), '');
+  String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
   String settlement(_MemberRecord r)=>pdfMoney(r.balance);
   pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:8),child:pw.Text(text,style:pw.TextStyle(fontSize:13,fontWeight:pw.FontWeight.bold,color:accent)));
   pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:pale,border:pw.Border.all(color:accent),borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:8,color:PdfColors.grey700)),pw.SizedBox(height:4),pw.Text(value,style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent))]));
@@ -561,28 +807,26 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?accent:(shaded?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?PdfColors.white:PdfColors.grey900,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
     return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
   }
-  final depositTotals=s.members.map((m){final id=m['id'] as int;return [m['name'].toString(),pdfMoney(s.sumFor('deposit',id))];}).toList();
+  final depositTotals=s.members.map((m){final id=m['id'] as int;return [pdfText(m['name'].toString()),pdfMoney(s.sumFor('deposit',id))];}).toList();
   doc.addPage(pw.MultiPage(
     pageFormat:PdfPageFormat.a4,
     margin:const pw.EdgeInsets.fromLTRB(32,34,32,38),
-    header:(ctx)=>pw.Container(alignment:pw.Alignment.centerRight,child:pw.Row(mainAxisSize:pw.MainAxisSize.min,children:[pw.Image(logo,width:24,height:24),pw.SizedBox(width:6),pw.Text('MMS • MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600,fontWeight:pw.FontWeight.bold))])),
-    footer:(ctx)=>pw.Container(alignment:pw.Alignment.center,padding:const pw.EdgeInsets.only(top:8),decoration:const pw.BoxDecoration(border:pw.Border(top:pw.BorderSide(color:PdfColors.grey300))),child:pw.Text('Monthly report • $fmt • Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600))),
+    header:(ctx)=>pw.Container(alignment:pw.Alignment.centerRight,child:pw.Text('MMS - MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600,fontWeight:pw.FontWeight.bold))),
+    footer:(ctx)=>pw.Container(alignment:pw.Alignment.center,padding:const pw.EdgeInsets.only(top:8),decoration:const pw.BoxDecoration(border:pw.Border(top:pw.BorderSide(color:PdfColors.grey300))),child:pw.Text('Monthly report - $fmt - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600))),
     build:(ctx)=>[
       pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white))])),
       pw.SizedBox(height:14),
       pw.Table(children:[pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('TOTAL DEPOSITS',pdfMoney(s.deposits))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('TOTAL BAZAR',pdfMoney(s.bazar)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('EXTRAS / BIBID',pdfMoney(s.extras))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('MEAL RATE',pdfMoney(s.rate)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5),child:infoCard('TOTAL MEALS',s.meals.toStringAsFixed(1))),pw.Padding(padding:const pw.EdgeInsets.only(left:5),child:infoCard('REMAINING MONEY',pdfMoney(s.deposits-s.bazar-s.extras)))])]),
       heading('INDIVIDUAL TOTAL DEPOSITS'),
       dataTable(['Member','Total deposited'],depositTotals,boldColumns:{1}),
-      heading('DEPOSIT TRANSACTIONS'),
-      dataTable(['Date','Member','Amount'],deposits.map((e)=>[dateText(e['date']),memberName(e['member_id']),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{2}),
       heading('BAZAR DETAILS'),
-      dataTable(['Date','Purchaser','Description','Amount'],baz.map((e)=>[dateText(e['date']),(e['purchaser']??'').toString(),e['title'].toString(),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{3}),
+      dataTable(['Date','Purchaser','Description','Amount'],baz.map((e)=>[dateText(e['date']),pdfText((e['purchaser']??'').toString()),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{3}),
       heading('EXTRAS / BIBID DETAILS'),
-      dataTable(['Date','Item','Amount'],extras.map((e)=>[dateText(e['date']),e['title'].toString(),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{2}),
+      dataTable(['Date','Item','Amount'],extras.map((e)=>[dateText(e['date']),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{2}),
       heading('MONTHLY SETTLEMENT'),
-      dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance (+ receive / - pay)'],rows.map((r)=>[r.name,pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(),boldColumns:{1,3,4,5}),
+      dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance (positive receive, negative pay)'],rows.map((r)=>[pdfText(r.name),pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(),boldColumns:{1,3,4,5}),
       pw.SizedBox(height:10),
-      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:PdfColors.grey100,borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Calculation notes',style:pw.TextStyle(fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance means the member has to pay.',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey800))]) )
+      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:PdfColors.grey100,borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Calculation notes',style:pw.TextStyle(fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey800))]) )
     ]
   ));
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
