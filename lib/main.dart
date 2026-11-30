@@ -55,10 +55,219 @@ class _HomeState extends State<Home> {
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
   @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[Scaffold(
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
-    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
+    drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.info_outline),title:const Text('About'),subtitle:const Text('App and developer information'),onTap:(){Navigator.pop(context);_showAbout();})),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
     body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   )]);
+  void _showAbout() {
+    final colors = Theme.of(context).colorScheme;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [colors.primary, colors.secondary],
+                  ),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(.18),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white54, width: 1.4),
+                      ),
+                      child: const Icon(
+                        Icons.restaurant_menu_rounded,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'MEAL MANAGEMENT SYSTEM',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      'Smart • Simple • Organized',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(.9),
+                        fontSize: 12,
+                        letterSpacing: .5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'ABOUT THE APP',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'A fully functional Meal Management System designed to solve everyday hassles and make meal management easier.',
+                      style: TextStyle(fontSize: 13.5, height: 1.55),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _aboutCredit(
+                            icon: Icons.auto_awesome_rounded,
+                            label: 'CREATED BY',
+                            value: 'AI',
+                            color: colors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _aboutCredit(
+                            icon: Icons.verified_user_outlined,
+                            label: 'DIRECTED BY',
+                            value: 'MD Ozaer',
+                            color: colors.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'DEVELOPER DETAILS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(15),
+                      decoration: BoxDecoration(
+                        color: colors.primary.withOpacity(.07),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: colors.primary.withOpacity(.14),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          _aboutDetail(Icons.person_outline, 'Name', 'MD Ozaer'),
+                          const SizedBox(height: 12),
+                          _aboutDetail(Icons.school_outlined, 'Department', 'CSE'),
+                          const SizedBox(height: 12),
+                          _aboutDetail(Icons.groups_outlined, 'Batch', '11'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('CLOSE'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _aboutCredit({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 13),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withOpacity(.2)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 21),
+          const SizedBox(height: 7),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .8,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _aboutDetail(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
   Future<void> _exportBackup() async {
     try {
       final path = await Store.instance.createBackupFile();
