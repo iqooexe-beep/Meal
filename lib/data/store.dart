@@ -11,7 +11,7 @@ class Store {
   late Database db;
 
   static const String _databaseName = 'mms_database.db';
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 5;
 
   Future<String> _databasePath() async {
     return p.join(await getDatabasesPath(), _databaseName);
@@ -32,6 +32,7 @@ class Store {
         await d.execute('CREATE INDEX idx_entries_month ON entries(month_key)');
         await d.execute("CREATE TABLE monthly_settings(month_key TEXT PRIMARY KEY, manager_name TEXT NOT NULL DEFAULT '')");
         await d.execute("ALTER TABLE entries ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
+        await d.execute("ALTER TABLE entries ADD COLUMN accompanied TEXT NOT NULL DEFAULT ''");
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -50,6 +51,9 @@ class Store {
         if (oldVersion < 4) {
           await d.execute("ALTER TABLE entries ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
           await d.execute("CREATE TABLE monthly_settings(month_key TEXT PRIMARY KEY, manager_name TEXT NOT NULL DEFAULT '')");
+        }
+        if (oldVersion < 5) {
+          await d.execute("ALTER TABLE entries ADD COLUMN accompanied TEXT NOT NULL DEFAULT ''");
         }
       },
     );
@@ -188,6 +192,7 @@ class Store {
     int? memberId,
     String purchaser = '',
     String imagePath = '',
+    String accompanied = '',
   }) async {
     await db.insert('entries', {
       'month_key': m,
@@ -198,6 +203,7 @@ class Store {
       'date': date,
       'purchaser': purchaser.trim(),
       'image_path': imagePath,
+      'accompanied': accompanied.trim(),
     });
   }
 
@@ -208,6 +214,7 @@ class Store {
     String date, {
     String? purchaser,
     String? imagePath,
+    String? accompanied,
   }) async {
     await db.update(
       'entries',
@@ -217,6 +224,7 @@ class Store {
         'date': date,
         'purchaser': purchaser ?? '',
         if (imagePath != null) 'image_path': imagePath,
+        if (accompanied != null) 'accompanied': accompanied.trim(),
       },
       where: 'id=?',
       whereArgs: [id],
