@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:excel/excel.dart' hide Border;
 import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,7 +57,7 @@ class _HomeState extends State<Home> {
   @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[Scaffold(
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.info_outline),title:const Text('About'),subtitle:const Text('App and developer information'),onTap:(){Navigator.pop(context);_showAbout();})),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
-    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
+    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh,onNavigate:(i)=>setState(()=>page=i)),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   )]);
   void _showAbout() {
@@ -373,11 +374,28 @@ class _HomeState extends State<Home> {
 
 class _Summary { final List<Map<String,dynamic>> members,entries; final double deposits,bazar,extras,meals,rate; _Summary({required this.members,required this.entries,required this.deposits,required this.bazar,required this.extras,required this.meals,required this.rate}); double sumFor(String kind,int id)=>entries.where((e)=>e['kind']==kind&&e['member_id']==id).fold(0.0,(a,e)=>a+(e['amount'] as num).toDouble()); }
 
-class Dashboard extends StatelessWidget {
-  final String month; final DateTime selected; final _Summary summary; final VoidCallback onReset,onRefresh;
-  const Dashboard({super.key,required this.month,required this.selected,required this.summary,required this.onReset,required this.onRefresh});
-  @override Widget build(BuildContext context){final remaining=summary.deposits-summary.bazar-summary.extras; return ListView(padding:const EdgeInsets.all(16),children:[Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Theme.of(context).colorScheme.primaryContainer,Theme.of(context).colorScheme.secondaryContainer]),borderRadius:BorderRadius.circular(22),border:Border.all(color:Theme.of(context).colorScheme.primary.withOpacity(.16))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(DateFormat('MMMM yyyy').format(selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:4),const Text('Monthly overview'),const SizedBox(height:16),Text('Meal rate',style:Theme.of(context).textTheme.titleMedium),Text(money(summary.rate),style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.bold))]) ),const SizedBox(height:16),GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:1.55,children:[_tile('Total members','${summary.members.length}',Icons.groups),_tile('Collected money',money(summary.deposits),Icons.payments),_tile('Total bazar',money(summary.bazar),Icons.shopping_basket),_tile('Extras (Bibid)',money(summary.extras),Icons.receipt_long),_tile('Remaining money',money(remaining),Icons.account_balance_wallet,color:remaining>=0?Colors.green:Colors.red),_tile('Total meals',summary.meals.toStringAsFixed(1),Icons.restaurant)]),const SizedBox(height:20),OutlinedButton.icon(onPressed:onReset,icon:const Icon(Icons.restart_alt),label:const Text('Reset this month'),style:OutlinedButton.styleFrom(foregroundColor:Colors.red)),const SizedBox(height:10),const Text('Your records are stored locally on this device.')]);}
-  Widget _tile(String title,String value,IconData icon,{Color? color})=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:color??const Color(0xff087e8b)),Text(title,style:const TextStyle(fontSize:12,color:Colors.black54)),Text(value,style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:color),maxLines:1,overflow:TextOverflow.ellipsis)])));
+class Dashboard extends StatefulWidget {
+  final String month; final DateTime selected; final _Summary summary;
+  final VoidCallback onReset,onRefresh; final ValueChanged<int> onNavigate;
+  const Dashboard({super.key,required this.month,required this.selected,required this.summary,required this.onReset,required this.onRefresh,required this.onNavigate});
+  @override State<Dashboard> createState()=>_DashboardState();
+}
+class _DashboardState extends State<Dashboard> {
+  bool _managerPromptChecked=false;
+  @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>_promptForManager());}
+  @override void didUpdateWidget(covariant Dashboard oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.month!=widget.month){_managerPromptChecked=false;WidgetsBinding.instance.addPostFrameCallback((_)=>_promptForManager());}}
+  Future<void> _promptForManager() async {if(_managerPromptChecked||!mounted)return;_managerPromptChecked=true;final name=await Store.instance.managerName(widget.month);if(name.isEmpty&&mounted)await _setManager();}
+  Future<void> _setManager() async {
+    final existing=await Store.instance.managerName(widget.month);
+    if(existing.isNotEmpty){if(mounted)toast(context,'The manager for this month is already set. Reset the month to change it.');return;}
+    final ctl=TextEditingController();
+    if(!mounted){ctl.dispose();return;}
+    final name=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Monthly manager'),content:TextField(controller:ctl,autofocus:true,textCapitalization:TextCapitalization.words,decoration:const InputDecoration(labelText:'Manager name',hintText:'e.g. Rahim')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,ctl.text.trim()),child:const Text('Save'))]));
+    ctl.dispose();
+    if(name!=null && name.trim().isNotEmpty){await Store.instance.setManagerName(widget.month,name);if(mounted)setState((){});widget.onRefresh();}
+  }
+  @override Widget build(BuildContext context){final remaining=widget.summary.deposits-widget.summary.bazar-widget.summary.extras;return FutureBuilder<String>(future:Store.instance.managerName(widget.month),builder:(context,managerSnap){final manager=managerSnap.data??'';return ListView(padding:const EdgeInsets.all(16),children:[Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Theme.of(context).colorScheme.primaryContainer,Theme.of(context).colorScheme.secondaryContainer]),borderRadius:BorderRadius.circular(22),border:Border.all(color:Theme.of(context).colorScheme.primary.withOpacity(.16))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:4),const Text('Monthly overview'),const SizedBox(height:8),Row(children:[Expanded(child:Text(manager.isEmpty?'Manager: Not set':'Manager: $manager',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w600))),if(manager.isEmpty) TextButton.icon(onPressed:_setManager,icon:const Icon(Icons.person_add_alt_1,size:17),label:const Text('Set name'))]),const SizedBox(height:8),Text('Meal rate',style:Theme.of(context).textTheme.titleMedium),Text(money(widget.summary.rate),style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.bold))]) ),const SizedBox(height:16),GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:1.55,children:[_tile(context,'Total members','${widget.summary.members.length}',Icons.groups,()=>widget.onNavigate(1)),_tile(context,'Collected money',money(widget.summary.deposits),Icons.payments,()=>widget.onNavigate(2)),_tile(context,'Total bazar',money(widget.summary.bazar),Icons.shopping_basket,()=>widget.onNavigate(3)),_tile(context,'Extras (Bibid)',money(widget.summary.extras),Icons.receipt_long,()=>widget.onNavigate(6)),_tile(context,'Remaining money',money(remaining),Icons.account_balance_wallet,null,color:remaining>=0?Colors.green:Colors.red),_tile(context,'Total meals',widget.summary.meals.toStringAsFixed(1),Icons.restaurant,()=>widget.onNavigate(4))]),const SizedBox(height:20),OutlinedButton.icon(onPressed:widget.onReset,icon:const Icon(Icons.restart_alt),label:const Text('Reset this month'),style:OutlinedButton.styleFrom(foregroundColor:Colors.red)),const SizedBox(height:10),const Text('Your records are stored locally on this device.')]);});}
+  Widget _tile(BuildContext context,String title,String value,IconData icon,VoidCallback? onTap,{Color? color}){final card=Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:color??const Color(0xff087e8b)),Text(title,style:const TextStyle(fontSize:12,color:Colors.black54)),Text(value,style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:color),maxLines:1,overflow:TextOverflow.ellipsis)])));return onTap==null?card:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(22),child:card);}
 }
 
 class MembersPage extends StatefulWidget { final String month; final VoidCallback onRefresh; const MembersPage({super.key,required this.month,required this.onRefresh}); @override State<MembersPage> createState()=>_MembersPageState(); }
@@ -407,6 +425,7 @@ class _EntryPageState extends State<EntryPage> {
   final purchaserCtl = TextEditingController();
   late String date;
   int? member;
+  String bazarImagePath = '';
 
   @override
   void initState() {
@@ -456,7 +475,9 @@ class _EntryPageState extends State<EntryPage> {
                       fontWeight: FontWeight.bold,
                     ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>makeSectionPdf(context,widget.month,widget.kind,rows,members),icon:const Icon(Icons.picture_as_pdf),label:Text('Export ${widget.title} PDF'))),
+              const SizedBox(height: 8),
               if (widget.kind == 'deposit')
                 DropdownButtonFormField<int>(
                   value: member,
@@ -475,13 +496,21 @@ class _EntryPageState extends State<EntryPage> {
               if (widget.kind != 'deposit')
                 TextField(
                   controller: titleCtl,
+                  minLines: widget.kind == 'bazar' ? 4 : 1,
+                  maxLines: widget.kind == 'bazar' ? 8 : 1,
+                  keyboardType: widget.kind == 'bazar' ? TextInputType.multiline : TextInputType.text,
                   decoration: InputDecoration(
-                    labelText: widget.kind == 'bazar'
-                        ? 'Bazar description'
-                        : 'Extra description',
+                    alignLabelWithHint: widget.kind == 'bazar',
+                    labelText: widget.kind == 'bazar' ? 'Bazar description (one item per line)' : 'Extra description',
+                    hintText: widget.kind == 'bazar' ? 'Potatoes - 40\nTomato - 30\nOnion - 40' : null,
                     border: const OutlineInputBorder(),
                   ),
                 ),
+              if (widget.kind == 'bazar') ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(onPressed: pickBazarImage, icon: const Icon(Icons.image_outlined), label: Text(bazarImagePath.isEmpty ? 'Attach bazar list photo (optional)' : 'Change bazar list photo')),
+                if (bazarImagePath.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children:[const Icon(Icons.check_circle,color:Colors.green),const SizedBox(width:8),const Expanded(child:Text('Bazar list photo attached')),TextButton(onPressed:()=>setState(()=>bazarImagePath=''),child:const Text('Remove'))])),
+              ],
               if (widget.kind == 'bazar')
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -688,6 +717,19 @@ class _EntryPageState extends State<EntryPage> {
         },
       );
 
+  Future<void> pickBazarImage() async {
+    final result=await FilePicker.platform.pickFiles(type:FileType.image,allowMultiple:false,withData:false);
+    if(result==null || result.files.single.path==null)return;
+    final source=File(result.files.single.path!);
+    final dir=await getApplicationDocumentsDirectory();
+    final folder=Directory(p.join(dir.path,'bazar_images'));
+    await folder.create(recursive:true);
+    final ext=p.extension(source.path).isEmpty?'.jpg':p.extension(source.path);
+    final target=File(p.join(folder.path,'bazar_${widget.month}_${DateTime.now().microsecondsSinceEpoch}$ext'));
+    await source.copy(target.path);
+    if(mounted)setState(()=>bazarImagePath=target.path);
+  }
+
   void showEntryDetails(Map<String, dynamic> entry) {
     final isBazar = widget.kind == 'bazar';
     showDialog<void>(
@@ -707,6 +749,7 @@ class _EntryPageState extends State<EntryPage> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(entry['title'].toString()),
+            if ((entry['image_path'] ?? '').toString().isNotEmpty && File(entry['image_path'].toString()).existsSync()) ...[const SizedBox(height:10),ClipRRect(borderRadius:BorderRadius.circular(10),child:Image.file(File(entry['image_path'].toString()),height:150,fit:BoxFit.cover))],
             const SizedBox(height: 10),
             Text(
               'Amount: ${money(entry['amount'])}',
@@ -766,11 +809,7 @@ class _EntryPageState extends State<EntryPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.kind != 'deposit')
-                  TextField(
-                    controller: title,
-                    decoration:
-                        const InputDecoration(labelText: 'Description'),
-                  ),
+                  TextField(controller:title,minLines:widget.kind=='bazar'?4:1,maxLines:widget.kind=='bazar'?8:1,keyboardType:widget.kind=='bazar'?TextInputType.multiline:TextInputType.text,decoration:const InputDecoration(labelText:'Description',alignLabelWithHint:true)),
                 if (widget.kind == 'bazar')
                   TextField(
                     controller: purchaser,
@@ -828,6 +867,7 @@ class _EntryPageState extends State<EntryPage> {
         value,
         picked,
         purchaser: purchaser.text,
+        imagePath: (entry['image_path'] ?? '').toString(),
       );
       widget.onRefresh();
       setState(() {});
@@ -861,10 +901,12 @@ class _EntryPageState extends State<EntryPage> {
       date,
       memberId: member,
       purchaser: purchaserCtl.text,
+      imagePath: bazarImagePath,
     );
     amountCtl.clear();
     titleCtl.clear();
     purchaserCtl.clear();
+    bazarImagePath = '';
     widget.onRefresh();
     setState(() {});
   }
@@ -948,6 +990,7 @@ class _MealsPageState extends State<MealsPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>makeSectionPdf(context,widget.month,'meal',rows,widget.members),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export Meals PDF'))),
               Row(
                 children: [
                   const Spacer(),
@@ -1516,6 +1559,7 @@ class _MemberRecord{final String name;final double deposit,meals,cost,share,bala
 Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_MemberRecord> rows,[String template='Arctic Professional'])async{
   final doc=pw.Document();
   final fmt=DateFormat('MMMM yyyy').format(selected);
+  final managerName=await Store.instance.managerName(monthKey(selected));
   final isGlassy=template=='Glassy Crystal';
   final accent=isGlassy?PdfColors.blueGrey800:template=='Executive Luxury'?PdfColors.brown900:template=='Modern Analytics'?PdfColors.blue800:template=='Minimal Clean'?PdfColors.grey800:PdfColors.cyan800;
   final pale=isGlassy?PdfColor(0.88,0.95,0.98):template=='Executive Luxury'?PdfColors.brown50:template=='Modern Analytics'?PdfColors.blue50:template=='Minimal Clean'?PdfColors.grey100:PdfColors.cyan50;
@@ -1527,7 +1571,8 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       .replaceAll('−', '-')
       .replaceAll('÷', '/')
       .replaceAll('৳', '')
-      .replaceAll(RegExp(r'[^\x20-\x7E]'), '');
+      .replaceAll('\r\n','\n')
+      .replaceAll(RegExp(r'[^\x20-\x7E\n]'), '');
   String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
   String settlement(_MemberRecord r)=>'${pdfMoney(r.balance)}${r.balance<0?' (Due)':''}';
   pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:8),child:pw.Text(text,style:pw.TextStyle(fontSize:13,fontWeight:pw.FontWeight.bold,color:accent)));
@@ -1587,13 +1632,15 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     header:(ctx)=>pw.Container(alignment:pw.Alignment.centerRight,child:pw.Text('MMS - MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600,fontWeight:pw.FontWeight.bold))),
     footer:(ctx)=>pw.Container(alignment:pw.Alignment.center,padding:const pw.EdgeInsets.only(top:8),decoration:const pw.BoxDecoration(border:pw.Border(top:pw.BorderSide(color:PdfColors.grey300))),child:pw.Text('Monthly report - $fmt - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600))),
     build:(ctx)=>[
-      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:isGlassy?pw.BoxDecoration(gradient:pw.LinearGradient(begin:pw.Alignment.topLeft,end:pw.Alignment.bottomRight,colors:[PdfColor(0.78,0.91,0.97),PdfColor(0.91,0.96,0.99),PdfColor(0.69,0.84,0.92)]),border:pw.Border.all(color:PdfColors.white,width:2),borderRadius:pw.BorderRadius.circular(12)):pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white))])),
+      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:isGlassy?pw.BoxDecoration(gradient:pw.LinearGradient(begin:pw.Alignment.topLeft,end:pw.Alignment.bottomRight,colors:[PdfColor(0.78,0.91,0.97),PdfColor(0.91,0.96,0.99),PdfColor(0.69,0.84,0.92)]),border:pw.Border.all(color:PdfColors.white,width:2),borderRadius:pw.BorderRadius.circular(12)):pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white)),
+      pw.Text('Manager: $managerName',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold))])),
       pw.SizedBox(height:14),
       pw.Table(children:[pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('TOTAL DEPOSITS',pdfMoney(s.deposits))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('TOTAL BAZAR',pdfMoney(s.bazar)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('EXTRAS / BIBID',pdfMoney(s.extras))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('MEAL RATE',pdfMoney(s.rate)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5),child:infoCard('TOTAL MEALS',s.meals.toStringAsFixed(1))),pw.Padding(padding:const pw.EdgeInsets.only(left:5),child:infoCard('REMAINING MONEY',pdfMoney(s.deposits-s.bazar-s.extras)))])]),
       heading('INDIVIDUAL TOTAL DEPOSITS'),
       dataTable(['Member','Total deposited'],depositTotals,boldColumns:{1}),
       heading('BAZAR DETAILS'),
       dataTable(['Date','Purchaser','Description','Amount'],baz.map((e)=>[dateText(e['date']),pdfText((e['purchaser']??'').toString()),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{3}),
+      ...baz.where((e)=>(e['image_path']??'').toString().isNotEmpty && File(e['image_path'].toString()).existsSync()).map((e)=>pw.Padding(padding:const pw.EdgeInsets.only(top:8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('Bazar list photo · ${dateText(e['date'].toString())}',style:pw.TextStyle(fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:5),pw.Image(pw.MemoryImage(File(e['image_path'].toString()).readAsBytesSync()),height:190,fit:pw.BoxFit.contain)]))),
       heading('EXTRAS / BIBID DETAILS'),
       dataTable(['Date','Item','Amount'],extras.map((e)=>[dateText(e['date']),pdfText(e['title'].toString()),pdfMoney((e['amount'] as num).toDouble())]).toList(),boldColumns:{2}),
     ]
@@ -1789,6 +1836,25 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   );
 
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
+}
+
+Future<void> makeSectionPdf(BuildContext context,String month,String kind,List<Map<String,dynamic>> entries,List<Map<String,dynamic>> members) async {
+  final selected=DateTime.parse('$month-01');
+  final fmt=DateFormat('MMMM yyyy').format(selected);
+  final manager=await Store.instance.managerName(month);
+  final total=entries.fold<double>(0,(a,e)=>a+(e['amount'] as num).toDouble());
+  final doc=pw.Document();
+  final title=kind=='deposit'?'DEPOSIT RECORDS':kind=='bazar'?'BAZAR RECORDS':kind=='meal'?'MEAL RECORDS':'EXTRAS / BIBID RECORDS';
+  String memberName(dynamic id){final found=members.where((m)=>m['id']==id).toList();return found.isEmpty?'Member removed':found.first['name'].toString();}
+  pw.Widget table(List<String> headers,List<List<String>> rows)=>pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:headers.map((v)=>pw.Container(color:PdfColors.cyan800,padding:const pw.EdgeInsets.all(7),child:pw.Text(v,style:pw.TextStyle(color:PdfColors.white,fontWeight:pw.FontWeight.bold,fontSize:9)))).toList(),),...rows.asMap().entries.map((entry)=>pw.TableRow(children:entry.value.map((v)=>pw.Container(color:entry.key.isEven?PdfColors.white:PdfColors.grey100,padding:const pw.EdgeInsets.all(7),child:pw.Text(v,style:pw.TextStyle(fontSize:8,fontWeight: v.startsWith('BDT ')?pw.FontWeight.bold:pw.FontWeight.normal)))).toList())]);
+  final rows=kind=='deposit'?entries.map((e)=>[dateText(e['date'].toString()),memberName(e['member_id']), 'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList():kind=='bazar'?entries.map((e)=>[dateText(e['date'].toString()),(e['purchaser']??'').toString(),e['title'].toString(),'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList():kind=='meal'?entries.map((e)=>[dateText(e['date'].toString()),memberName(e['member_id']),e['title'].toString(),(e['amount'] as num).toStringAsFixed(1)]).toList():entries.map((e)=>[dateText(e['date'].toString()),e['title'].toString(),'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList();
+  doc.addPage(pw.MultiPage(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(32),header:(ctx)=>pw.Align(alignment:pw.Alignment.centerRight,child:pw.Text('MMS · MEAL MANAGEMENT SYSTEM',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey600))),footer:(ctx)=>pw.Align(alignment:pw.Alignment.center,child:pw.Text('$fmt · Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey600))),build:(ctx)=>[
+    pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:pw.BoxDecoration(color:PdfColors.cyan800,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(color:PdfColors.white,fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:8),pw.Text(title,style:pw.TextStyle(color:PdfColors.white,fontSize:21,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:5),pw.Text(fmt,style:const pw.TextStyle(color:PdfColors.white,fontSize:12)),pw.Text('Manager: ${manager.isEmpty?'Not set':manager}',style:const pw.TextStyle(color:PdfColors.white,fontSize:9))]),
+    pw.SizedBox(height:14),pw.Container(padding:const pw.EdgeInsets.all(12),decoration:pw.BoxDecoration(color:PdfColors.cyan50,borderRadius:pw.BorderRadius.circular(6)),child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[pw.Text('TOTAL ${kind.toUpperCase()}',style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold)),pw.Text(kind=='meal'?'${total.toStringAsFixed(1)} meals':'BDT ${total.toStringAsFixed(2)}',style:pw.TextStyle(fontSize:15,fontWeight:pw.FontWeight.bold,color:PdfColors.cyan900))])),
+    pw.SizedBox(height:14),table(kind=='deposit'?['Date','Member','Amount']:kind=='bazar'?['Date','Purchaser','Description','Amount']:kind=='meal'?['Date','Member','Session','Meals']:['Date','Description','Amount'],rows),
+    if(kind=='bazar')...entries.where((e)=>(e['image_path']??'').toString().isNotEmpty&&File(e['image_path'].toString()).existsSync()).map((e)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.SizedBox(height:14),pw.Text('Bazar list photo · ${dateText(e['date'].toString())}',style:pw.TextStyle(fontWeight:pw.FontWeight.bold,fontSize:10)),pw.SizedBox(height:6),pw.Image(pw.MemoryImage(File(e['image_path'].toString()).readAsBytesSync()),height:220,fit:pw.BoxFit.contain)])),
+  ]));
+  await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${month}_${kind}_report.pdf');
 }
 
 String _defaultDate(String month){final now=DateTime.now();return DateFormat('yyyy-MM-dd').format(month==monthKey(now)?now:DateTime.parse('$month-01'));}
