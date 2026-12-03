@@ -395,7 +395,7 @@ class _DashboardState extends State<Dashboard> {
     if(name!=null && name.trim().isNotEmpty){await Store.instance.setManagerName(widget.month,name);if(mounted)setState((){});widget.onRefresh();}
   }
   @override Widget build(BuildContext context){final remaining=widget.summary.deposits-widget.summary.bazar-widget.summary.extras;return FutureBuilder<String>(future:Store.instance.managerName(widget.month),builder:(context,managerSnap){final manager=managerSnap.data??'';return ListView(padding:const EdgeInsets.all(16),children:[Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Theme.of(context).colorScheme.primaryContainer,Theme.of(context).colorScheme.secondaryContainer]),borderRadius:BorderRadius.circular(22),border:Border.all(color:Theme.of(context).colorScheme.primary.withOpacity(.16))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:4),const Text('Monthly overview'),const SizedBox(height:8),Row(children:[Expanded(child:Text(manager.isEmpty?'Manager: Not set':'Manager: $manager',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w600))),if(manager.isEmpty) TextButton.icon(onPressed:_setManager,icon:const Icon(Icons.person_add_alt_1,size:17),label:const Text('Set name'))]),const SizedBox(height:8),Text('Meal rate',style:Theme.of(context).textTheme.titleMedium),Text(money(widget.summary.rate),style:Theme.of(context).textTheme.headlineLarge?.copyWith(fontWeight:FontWeight.bold))]) ),const SizedBox(height:16),GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:1.55,children:[_tile(context,'Total members','${widget.summary.members.length}',Icons.groups,()=>widget.onNavigate(1)),_tile(context,'Collected money',money(widget.summary.deposits),Icons.payments,()=>widget.onNavigate(2)),_tile(context,'Total bazar',money(widget.summary.bazar),Icons.shopping_basket,()=>widget.onNavigate(3)),_tile(context,'Extras (Bibid)',money(widget.summary.extras),Icons.receipt_long,()=>widget.onNavigate(6)),_tile(context,'Remaining money',money(remaining),Icons.account_balance_wallet,null,color:remaining>=0?Colors.green:Colors.red),_tile(context,'Total meals',widget.summary.meals.toStringAsFixed(1),Icons.restaurant,()=>widget.onNavigate(4))]),const SizedBox(height:20),OutlinedButton.icon(onPressed:widget.onReset,icon:const Icon(Icons.restart_alt),label:const Text('Reset this month'),style:OutlinedButton.styleFrom(foregroundColor:Colors.red)),const SizedBox(height:10),const Text('Your records are stored locally on this device.')]);});}
-  Widget _tile(BuildContext context,String title,String value,IconData icon,VoidCallback? onTap,{Color? color}){final card=Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:color??const Color(0xff087e8b)),Text(title,style:const TextStyle(fontSize:12,color:Colors.black54)),Text(value,style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:color),maxLines:1,overflow:TextOverflow.ellipsis)])));return onTap==null?card:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(22),child:card);}
+  Widget _tile(BuildContext context,String title,String value,IconData icon,VoidCallback? onTap,{Color? color}){final card=Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:color??const Color(0xff087e8b)),Text(title,style:const TextStyle(fontSize:12,color:Colors.black54)),Text(value,style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:color),maxLines:1,overflow:TextOverflow.ellipsis)])));return onTap==null?card:GestureDetector(onTap:onTap,behavior:HitTestBehavior.opaque,child:card);}
 }
 
 class MembersPage extends StatefulWidget { final String month; final VoidCallback onRefresh; const MembersPage({super.key,required this.month,required this.onRefresh}); @override State<MembersPage> createState()=>_MembersPageState(); }
@@ -1560,9 +1560,9 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   final doc=pw.Document();
   final fmt=DateFormat('MMMM yyyy').format(selected);
   final managerName=await Store.instance.managerName(monthKey(selected));
-  final isGlassy=template=='Glassy Crystal';
-  final accent=isGlassy?PdfColors.blueGrey800:template=='Executive Luxury'?PdfColors.brown900:template=='Modern Analytics'?PdfColors.blue800:template=='Minimal Clean'?PdfColors.grey800:PdfColors.cyan800;
-  final pale=isGlassy?PdfColor(0.88,0.95,0.98):template=='Executive Luxury'?PdfColors.brown50:template=='Modern Analytics'?PdfColors.blue50:template=='Minimal Clean'?PdfColors.grey100:PdfColors.cyan50;
+  // Institutional Ledger: restrained, print-friendly styling used by all reports.
+  final accent=PdfColors.blueGrey900;
+  final pale=PdfColors.grey100;
   final baz=s.entries.where((e)=>e['kind']=='bazar').toList();
   final extras=s.entries.where((e)=>e['kind']=='extra').toList();
   String pdfMoney(num n) => n.toStringAsFixed(2);
@@ -1575,8 +1575,8 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       .replaceAll(RegExp(r'[^\x20-\x7E\n]'), '');
   String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
   String settlement(_MemberRecord r)=>'${pdfMoney(r.balance)}${r.balance<0?' (Due)':''}';
-  pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:8),child:pw.Text(text,style:pw.TextStyle(fontSize:13,fontWeight:pw.FontWeight.bold,color:accent)));
-  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.all(10),decoration:pw.BoxDecoration(color:pale,border:pw.Border.all(color:accent),borderRadius:pw.BorderRadius.circular(6)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:8,color:PdfColors.grey700)),pw.SizedBox(height:4),pw.Text(value,style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent))]));
+  pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:7),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(text.toUpperCase(),style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent,letterSpacing:.5)),pw.SizedBox(height:4),pw.Container(height:.7,color:PdfColors.grey400)]));
+  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:8,vertical:7),decoration:const pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:PdfColors.grey300,width:.6))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(value,style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent))]));
   pw.Widget dataTable(List<String> headers,List<List<String>> data,{Set<int> boldColumns=const <int>{}}){
     pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?accent:(shaded?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?PdfColors.white:PdfColors.grey900,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
     return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
@@ -1632,8 +1632,31 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
     header:(ctx)=>pw.Container(alignment:pw.Alignment.centerRight,child:pw.Text('MMS - MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600,fontWeight:pw.FontWeight.bold))),
     footer:(ctx)=>pw.Container(alignment:pw.Alignment.center,padding:const pw.EdgeInsets.only(top:8),decoration:const pw.BoxDecoration(border:pw.Border(top:pw.BorderSide(color:PdfColors.grey300))),child:pw.Text('Monthly report - $fmt - Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:pw.TextStyle(fontSize:8,color:PdfColors.grey600))),
     build:(ctx)=>[
-      pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:isGlassy?pw.BoxDecoration(gradient:pw.LinearGradient(begin:pw.Alignment.topLeft,end:pw.Alignment.bottomRight,colors:[PdfColor(0.78,0.91,0.97),PdfColor(0.91,0.96,0.99),PdfColor(0.69,0.84,0.92)]),border:pw.Border.all(color:PdfColors.white,width:2),borderRadius:pw.BorderRadius.circular(12)):pw.BoxDecoration(color:accent,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold,letterSpacing:1.2)),pw.SizedBox(height:7),pw.Text('Monthly Financial Report',style:pw.TextStyle(fontSize:22,color:PdfColors.white,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(fmt,style:pw.TextStyle(fontSize:12,color:PdfColors.white)),pw.SizedBox(height:5),pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',style:pw.TextStyle(fontSize:8,color:PdfColors.white)),
-      pw.Text('Manager: $managerName',style:pw.TextStyle(fontSize:9,color:PdfColors.white,fontWeight:pw.FontWeight.bold))])),
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('MMS  /  MEAL MANAGEMENT SYSTEM',
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700,
+                    fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+            pw.SizedBox(height: 12),
+            pw.Text('MONTHLY MANAGEMENT REPORT',
+                style: pw.TextStyle(fontSize: 20, color: accent,
+                    fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 4),
+            pw.Text(fmt, style: pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
+            pw.SizedBox(height: 5),
+            pw.Text('Prepared by: $managerName',
+                style: pw.TextStyle(fontSize: 9, color: PdfColors.grey800)),
+            pw.SizedBox(height: 9),
+            pw.Container(height: 1.2, color: accent),
+            pw.SizedBox(height: 5),
+            pw.Text('Generated ${DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now())}',
+                style: pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600)),
+          ],
+        ),
+      ),
       pw.SizedBox(height:14),
       pw.Table(children:[pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('TOTAL DEPOSITS',pdfMoney(s.deposits))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('TOTAL BAZAR',pdfMoney(s.bazar)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5,bottom:6),child:infoCard('EXTRAS / BIBID',pdfMoney(s.extras))),pw.Padding(padding:const pw.EdgeInsets.only(left:5,bottom:6),child:infoCard('MEAL RATE',pdfMoney(s.rate)))]),pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:5),child:infoCard('TOTAL MEALS',s.meals.toStringAsFixed(1))),pw.Padding(padding:const pw.EdgeInsets.only(left:5),child:infoCard('REMAINING MONEY',pdfMoney(s.deposits-s.bazar-s.extras)))])]),
       heading('INDIVIDUAL TOTAL DEPOSITS'),
@@ -1996,65 +2019,46 @@ Future<void> makeSectionPdf(
         ),
       ),
       build: (ctx) => [
-        pw.Container(
-          width: double.infinity,
-          padding: const pw.EdgeInsets.all(18),
-          decoration: pw.BoxDecoration(
-            color: PdfColors.cyan800,
-            borderRadius: pw.BorderRadius.circular(8),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                'MEAL MANAGEMENT SYSTEM',
-                style: pw.TextStyle(
-                  color: PdfColors.white,
-                  fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 8),
-              pw.Text(
-                title,
-                style: pw.TextStyle(
-                  color: PdfColors.white,
-                  fontSize: 21,
-                  fontWeight: pw.FontWeight.bold,
-                ),
-              ),
-              pw.SizedBox(height: 5),
-              pw.Text(fmt, style: const pw.TextStyle(color: PdfColors.white, fontSize: 12)),
-              pw.Text(
-                'Manager: ${manager.isEmpty ? 'Not set' : manager}',
-                style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
-              ),
-            ],
-          ),
+        pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('MMS  /  MEAL MANAGEMENT SYSTEM',
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700,
+                    fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
+            pw.SizedBox(height: 12),
+            pw.Text(title.toUpperCase(),
+                style: pw.TextStyle(fontSize: 20, color: PdfColors.blueGrey900,
+                    fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 4),
+            pw.Text(fmt, style: pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.SizedBox(height: 4),
+            pw.Text('Prepared by: ${manager.isEmpty ? 'Not set' : manager}',
+                style: pw.TextStyle(fontSize: 9, color: PdfColors.grey800)),
+            pw.SizedBox(height: 9),
+            pw.Container(height: 1.2, color: PdfColors.blueGrey900),
+          ],
         ),
-        pw.SizedBox(height: 14),
+        pw.SizedBox(height: 12),
         pw.Container(
-          padding: const pw.EdgeInsets.all(12),
-          decoration: pw.BoxDecoration(
-            color: PdfColors.cyan50,
-            borderRadius: pw.BorderRadius.circular(6),
+          padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(
+              top: pw.BorderSide(color: PdfColors.grey400, width: .6),
+              bottom: pw.BorderSide(color: PdfColors.grey400, width: .6),
+            ),
           ),
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text(
-                'TOTAL ${kind.toUpperCase()}',
-                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
-              ),
+              pw.Text('TOTAL ${kind.toUpperCase()}',
+                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold,
+                      color: PdfColors.grey800)),
               pw.Text(
                 kind == 'meal'
                     ? '${total.toStringAsFixed(1)} meals'
                     : 'BDT ${total.toStringAsFixed(2)}',
-                style: pw.TextStyle(
-                  fontSize: 15,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.cyan900,
-                ),
+                style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.blueGrey900),
               ),
             ],
           ),
