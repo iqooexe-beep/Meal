@@ -1838,23 +1838,238 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
 }
 
-Future<void> makeSectionPdf(BuildContext context,String month,String kind,List<Map<String,dynamic>> entries,List<Map<String,dynamic>> members) async {
-  final selected=DateTime.parse('$month-01');
-  final fmt=DateFormat('MMMM yyyy').format(selected);
-  final manager=await Store.instance.managerName(month);
-  final total=entries.fold<double>(0,(a,e)=>a+(e['amount'] as num).toDouble());
-  final doc=pw.Document();
-  final title=kind=='deposit'?'DEPOSIT RECORDS':kind=='bazar'?'BAZAR RECORDS':kind=='meal'?'MEAL RECORDS':'EXTRAS / BIBID RECORDS';
-  String memberName(dynamic id){final found=members.where((m)=>m['id']==id).toList();return found.isEmpty?'Member removed':found.first['name'].toString();}
-  pw.Widget table(List<String> headers,List<List<String>> rows)=>pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:headers.map((v)=>pw.Container(color:PdfColors.cyan800,padding:const pw.EdgeInsets.all(7),child:pw.Text(v,style:pw.TextStyle(color:PdfColors.white,fontWeight:pw.FontWeight.bold,fontSize:9)))).toList(),),...rows.asMap().entries.map((entry)=>pw.TableRow(children:entry.value.map((v)=>pw.Container(color:entry.key.isEven?PdfColors.white:PdfColors.grey100,padding:const pw.EdgeInsets.all(7),child:pw.Text(v,style:pw.TextStyle(fontSize:8,fontWeight: v.startsWith('BDT ')?pw.FontWeight.bold:pw.FontWeight.normal)))).toList())]);
-  final rows=kind=='deposit'?entries.map((e)=>[dateText(e['date'].toString()),memberName(e['member_id']), 'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList():kind=='bazar'?entries.map((e)=>[dateText(e['date'].toString()),(e['purchaser']??'').toString(),e['title'].toString(),'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList():kind=='meal'?entries.map((e)=>[dateText(e['date'].toString()),memberName(e['member_id']),e['title'].toString(),(e['amount'] as num).toStringAsFixed(1)]).toList():entries.map((e)=>[dateText(e['date'].toString()),e['title'].toString(),'BDT ${(e['amount'] as num).toStringAsFixed(2)}']).toList();
-  doc.addPage(pw.MultiPage(pageFormat:PdfPageFormat.a4,margin:const pw.EdgeInsets.all(32),header:(ctx)=>pw.Align(alignment:pw.Alignment.centerRight,child:pw.Text('MMS · MEAL MANAGEMENT SYSTEM',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey600))),footer:(ctx)=>pw.Align(alignment:pw.Alignment.center,child:pw.Text('$fmt · Page ${ctx.pageNumber} of ${ctx.pagesCount}',style:const pw.TextStyle(fontSize:8,color:PdfColors.grey600))),build:(ctx)=>[
-    pw.Container(width:double.infinity,padding:const pw.EdgeInsets.all(18),decoration:pw.BoxDecoration(color:PdfColors.cyan800,borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text('MEAL MANAGEMENT SYSTEM',style:pw.TextStyle(color:PdfColors.white,fontSize:9,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:8),pw.Text(title,style:pw.TextStyle(color:PdfColors.white,fontSize:21,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:5),pw.Text(fmt,style:const pw.TextStyle(color:PdfColors.white,fontSize:12)),pw.Text('Manager: ${manager.isEmpty?'Not set':manager}',style:const pw.TextStyle(color:PdfColors.white,fontSize:9))]),
-    pw.SizedBox(height:14),pw.Container(padding:const pw.EdgeInsets.all(12),decoration:pw.BoxDecoration(color:PdfColors.cyan50,borderRadius:pw.BorderRadius.circular(6)),child:pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[pw.Text('TOTAL ${kind.toUpperCase()}',style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold)),pw.Text(kind=='meal'?'${total.toStringAsFixed(1)} meals':'BDT ${total.toStringAsFixed(2)}',style:pw.TextStyle(fontSize:15,fontWeight:pw.FontWeight.bold,color:PdfColors.cyan900))])),
-    pw.SizedBox(height:14),table(kind=='deposit'?['Date','Member','Amount']:kind=='bazar'?['Date','Purchaser','Description','Amount']:kind=='meal'?['Date','Member','Session','Meals']:['Date','Description','Amount'],rows),
-    if(kind=='bazar')...entries.where((e)=>(e['image_path']??'').toString().isNotEmpty&&File(e['image_path'].toString()).existsSync()).map((e)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.SizedBox(height:14),pw.Text('Bazar list photo · ${dateText(e['date'].toString())}',style:pw.TextStyle(fontWeight:pw.FontWeight.bold,fontSize:10)),pw.SizedBox(height:6),pw.Image(pw.MemoryImage(File(e['image_path'].toString()).readAsBytesSync()),height:220,fit:pw.BoxFit.contain)])),
-  ]));
-  await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${month}_${kind}_report.pdf');
+Future<void> makeSectionPdf(
+  BuildContext context,
+  String month,
+  String kind,
+  List<Map<String, dynamic>> entries,
+  List<Map<String, dynamic>> members,
+) async {
+  final selected = DateTime.parse('$month-01');
+  final fmt = DateFormat('MMMM yyyy').format(selected);
+  final manager = await Store.instance.managerName(month);
+  final total = entries.fold<double>(
+    0,
+    (sum, entry) => sum + ((entry['amount'] as num?)?.toDouble() ?? 0),
+  );
+  final doc = pw.Document();
+  final title = kind == 'deposit'
+      ? 'DEPOSIT RECORDS'
+      : kind == 'bazar'
+          ? 'BAZAR RECORDS'
+          : kind == 'meal'
+              ? 'MEAL RECORDS'
+              : 'EXTRAS / BIBID RECORDS';
+
+  String memberName(dynamic id) {
+    final found = members.where((member) => member['id'] == id).toList();
+    return found.isEmpty ? 'Member removed' : found.first['name'].toString();
+  }
+
+  pw.Widget table(List<String> headers, List<List<String>> rows) {
+    final headerRow = pw.TableRow(
+      children: headers.map((value) {
+        return pw.Container(
+          color: PdfColors.cyan800,
+          padding: const pw.EdgeInsets.all(7),
+          child: pw.Text(
+            value,
+            style: pw.TextStyle(
+              color: PdfColors.white,
+              fontWeight: pw.FontWeight.bold,
+              fontSize: 9,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+
+    final dataRows = rows.asMap().entries.map((entry) {
+      return pw.TableRow(
+        children: entry.value.map((value) {
+          return pw.Container(
+            color: entry.key.isEven ? PdfColors.white : PdfColors.grey100,
+            padding: const pw.EdgeInsets.all(7),
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(
+                fontSize: 8,
+                fontWeight: value.startsWith('BDT ')
+                    ? pw.FontWeight.bold
+                    : pw.FontWeight.normal,
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    }).toList();
+
+    return pw.Table(
+      border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
+      children: [headerRow, ...dataRows],
+    );
+  }
+
+  final List<List<String>> rows;
+  if (kind == 'deposit') {
+    rows = entries.map((entry) => [
+      dateText(entry['date'].toString()),
+      memberName(entry['member_id']),
+      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+    ]).toList();
+  } else if (kind == 'bazar') {
+    rows = entries.map((entry) => [
+      dateText(entry['date'].toString()),
+      (entry['purchaser'] ?? '').toString(),
+      entry['title'].toString(),
+      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+    ]).toList();
+  } else if (kind == 'meal') {
+    rows = entries.map((entry) => [
+      dateText(entry['date'].toString()),
+      memberName(entry['member_id']),
+      entry['title'].toString(),
+      ((entry['amount'] as num?) ?? 0).toStringAsFixed(1),
+    ]).toList();
+  } else {
+    rows = entries.map((entry) => [
+      dateText(entry['date'].toString()),
+      entry['title'].toString(),
+      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+    ]).toList();
+  }
+
+  final List<pw.Widget> photoWidgets = [];
+  if (kind == 'bazar') {
+    for (final entry in entries) {
+      final imagePath = (entry['image_path'] ?? '').toString();
+      if (imagePath.isNotEmpty && File(imagePath).existsSync()) {
+        photoWidgets.add(
+          pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.SizedBox(height: 14),
+              pw.Text(
+                'Bazar list photo · ${dateText(entry['date'].toString())}',
+                style: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 10,
+                ),
+              ),
+              pw.SizedBox(height: 6),
+              pw.Image(
+                pw.MemoryImage(File(imagePath).readAsBytesSync()),
+                height: 220,
+                fit: pw.BoxFit.contain,
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
+
+  final headers = kind == 'deposit'
+      ? ['Date', 'Member', 'Amount']
+      : kind == 'bazar'
+          ? ['Date', 'Purchaser', 'Description', 'Amount']
+          : kind == 'meal'
+              ? ['Date', 'Member', 'Session', 'Meals']
+              : ['Date', 'Description', 'Amount'];
+
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      header: (ctx) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          'MMS · MEAL MANAGEMENT SYSTEM',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+        ),
+      ),
+      footer: (ctx) => pw.Align(
+        alignment: pw.Alignment.center,
+        child: pw.Text(
+          '$fmt · Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+        ),
+      ),
+      build: (ctx) => [
+        pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.all(18),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.cyan800,
+            borderRadius: pw.BorderRadius.circular(8),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                'MEAL MANAGEMENT SYSTEM',
+                style: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              pw.Text(
+                title,
+                style: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontSize: 21,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.SizedBox(height: 5),
+              pw.Text(fmt, style: const pw.TextStyle(color: PdfColors.white, fontSize: 12)),
+              pw.Text(
+                'Manager: ${manager.isEmpty ? 'Not set' : manager}',
+                style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(height: 14),
+        pw.Container(
+          padding: const pw.EdgeInsets.all(12),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.cyan50,
+            borderRadius: pw.BorderRadius.circular(6),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'TOTAL ${kind.toUpperCase()}',
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.Text(
+                kind == 'meal'
+                    ? '${total.toStringAsFixed(1)} meals'
+                    : 'BDT ${total.toStringAsFixed(2)}',
+                style: pw.TextStyle(
+                  fontSize: 15,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.cyan900,
+                ),
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(height: 14),
+        table(headers, rows),
+        ...photoWidgets,
+      ],
+    ),
+  );
+
+  await Printing.layoutPdf(
+    onLayout: (_) => doc.save(),
+    name: 'MMS_${month}_${kind}_report.pdf',
+  );
 }
 
 String _defaultDate(String month){final now=DateTime.now();return DateFormat('yyyy-MM-dd').format(month==monthKey(now)?now:DateTime.parse('$month-01'));}
