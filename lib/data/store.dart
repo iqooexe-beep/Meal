@@ -11,7 +11,7 @@ class Store {
   late Database db;
 
   static const String _databaseName = 'mms_database.db';
-  static const int _databaseVersion = 3;
+  static const int _databaseVersion = 4;
 
   Future<String> _databasePath() async {
     return p.join(await getDatabasesPath(), _databaseName);
@@ -30,6 +30,8 @@ class Store {
           "CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT, month_key TEXT NOT NULL, kind TEXT NOT NULL, member_id INTEGER, title TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, purchaser TEXT NOT NULL DEFAULT '')",
         );
         await d.execute('CREATE INDEX idx_entries_month ON entries(month_key)');
+        await d.execute("CREATE TABLE monthly_settings(month_key TEXT PRIMARY KEY, manager_name TEXT NOT NULL DEFAULT '')");
+        await d.execute("ALTER TABLE entries ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -44,6 +46,10 @@ class Store {
           await d.execute(
             "ALTER TABLE entries ADD COLUMN purchaser TEXT NOT NULL DEFAULT ''",
           );
+        }
+        if (oldVersion < 4) {
+          await d.execute("ALTER TABLE entries ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
+          await d.execute("CREATE TABLE monthly_settings(month_key TEXT PRIMARY KEY, manager_name TEXT NOT NULL DEFAULT '')");
         }
       },
     );
@@ -181,6 +187,7 @@ class Store {
     String date, {
     int? memberId,
     String purchaser = '',
+    String imagePath = '',
   }) async {
     await db.insert('entries', {
       'month_key': m,
@@ -190,6 +197,7 @@ class Store {
       'amount': amount,
       'date': date,
       'purchaser': purchaser.trim(),
+      'image_path': imagePath,
     });
   }
 
@@ -199,6 +207,7 @@ class Store {
     double amount,
     String date, {
     String? purchaser,
+    String? imagePath,
   }) async {
     await db.update(
       'entries',
@@ -207,6 +216,7 @@ class Store {
         'amount': amount,
         'date': date,
         'purchaser': purchaser ?? '',
+        if (imagePath != null) 'image_path': imagePath,
       },
       where: 'id=?',
       whereArgs: [id],
@@ -273,10 +283,20 @@ class Store {
     await db.delete('entries', where: 'id=?', whereArgs: [id]);
   }
 
+  Future<String> managerName(String month) async {
+    final rows = await db.query('monthly_settings', where: 'month_key=?', whereArgs: [month], limit: 1);
+    return rows.isEmpty ? '' : (rows.first['manager_name'] ?? '').toString();
+  }
+
+  Future<void> setManagerName(String month, String name) async {
+    await db.insert('monthly_settings', {'month_key': month, 'manager_name': name.trim()}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   Future<void> reset(String m) async {
     await db.transaction((t) async {
       await t.delete('entries', where: 'month_key=?', whereArgs: [m]);
       await t.delete('members', where: 'month_key=?', whereArgs: [m]);
+      await t.delete('monthly_settings', where: 'month_key=?', whereArgs: [m]);
     });
   }
 }
