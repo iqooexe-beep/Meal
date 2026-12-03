@@ -430,9 +430,21 @@ class _MembersPageState extends State<MembersPage>{final ctl=TextEditingControll
       const SizedBox(height: 10),
       const Text('Bazar history', style: TextStyle(fontWeight: FontWeight.bold)),
       if (bazarRoles.isEmpty) const Text('No Bazar participation'),
-      ...bazarRoles.map((e) => Text('${dateText(e['date'].toString())} · ${e['_role']} · ${money((e['amount'] as num?) ?? 0)}${(e['purchaser'] ?? '').toString().isEmpty ? '' : ' · by ${e['purchaser']}'}')),
+      ...bazarRoles.map((e) {
+        final purchaser = (e['purchaser'] ?? '').toString().trim();
+        final companions = (e['accompanied'] ?? '').toString().trim();
+        final roleDetail = e['_role'] == 'Purchaser'
+            ? 'Purchased by $name'
+            : 'Purchased by ${purchaser.isEmpty ? 'another member' : purchaser}';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('${dateText(e['date'].toString())} · ${e['_role']} · ${money((e['amount'] as num?) ?? 0)} · $roleDetail${companions.isEmpty ? '' : ' · With: $companions'}'),
+        );
+      }),
       const SizedBox(height: 10),
-      Text('Transaction records: ${mine.length + bazarRoles.length}'),
+      const Text('Transaction history', style: TextStyle(fontWeight: FontWeight.bold)),
+      if (mine.isEmpty && bazarRoles.isEmpty) const Text('No transaction history'),
+      ...([...mine.map((e) => {...e, '_history': e['kind'] == 'meal' ? 'Meal' : 'Deposit'}), ...bazarRoles.map((e) => {...e, '_history': 'Bazar · ${e['_role']}'})]..sort((a,b) => b['date'].toString().compareTo(a['date'].toString()))).map((e) => Text('${dateText(e['date'].toString())} · ${e['_history']} · ${e['title']}')),
     ]))),
     actions: [
       TextButton.icon(onPressed: () => _exportMemberHistory(name, mine, bazarRoles, deposits, meals), icon: const Icon(Icons.picture_as_pdf), label: const Text('Personal History PDF')),
@@ -450,7 +462,14 @@ Future<void> _exportMemberHistory(String name, List<Map<String,dynamic>> mine, L
       rows.add([dateText(e['date'].toString()), e['kind'].toString().toUpperCase(), e['title'].toString(), (e['kind'] == 'meal') ? '${e['amount']}' : 'BDT ${((e['amount'] as num?) ?? 0).toStringAsFixed(2)}']);
     }
     for (final e in bazarRoles) {
-      rows.add([dateText(e['date'].toString()), 'BAZAR · ${e['_role']}', e['title'].toString(), 'BDT ${((e['amount'] as num?) ?? 0).toStringAsFixed(2)}']);
+      final purchaser = (e['purchaser'] ?? '').toString().trim();
+      final companions = (e['accompanied'] ?? '').toString().trim();
+      final details = [
+        e['title'].toString(),
+        'Purchaser: ${purchaser.isEmpty ? 'Not recorded' : purchaser}',
+        if (companions.isNotEmpty) 'Accompanied by: $companions',
+      ].join(' | ');
+      rows.add([dateText(e['date'].toString()), 'BAZAR · ${e['_role']}', details, 'BDT ${((e['amount'] as num?) ?? 0).toStringAsFixed(2)}']);
     }
     rows.sort((a,b) => DateFormat('dd MMM yyyy').parse(a[0]).compareTo(DateFormat('dd MMM yyyy').parse(b[0])));
     doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.a4, margin: const pw.EdgeInsets.all(32), build: (_) => [
