@@ -418,36 +418,26 @@ class _MembersPageState extends State<MembersPage>{final ctl=TextEditingControll
     title: Text('$name · Monthly history'),
     content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Total meals: ${meals.toStringAsFixed(1)}'),
-      Text('Total deposits: ${money(deposits)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-      const Divider(),
-      const Text('Meal history', style: TextStyle(fontWeight: FontWeight.bold)),
-      if (mine.where((e) => e['kind'] == 'meal').isEmpty) const Text('No meal records'),
-      ...mine.where((e) => e['kind'] == 'meal').map((e) => Text('${dateText(e['date'].toString())} · ${e['title']} · ${e['amount']} meals')),
+      Text('Total deposit: ${money(deposits)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      const Text('Bazar history', style: TextStyle(fontWeight: FontWeight.bold)),
+      if (bazarRoles.isEmpty) const Text('No Bazar history'),
+      ...bazarRoles.map((e) {
+        final purchaser = (e['purchaser'] ?? '').toString().trim();
+        final roleDetail = e['_role'] == 'Purchaser'
+            ? 'Purchased by $name'
+            : 'Purchased by ${purchaser.isEmpty ? 'another member' : purchaser}';
+        return Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(
+          '${dateText(e['date'].toString())} · ${e['_role']} · ${money((e['amount'] as num?) ?? 0)} · $roleDetail',
+        ));
+      }),
       const SizedBox(height: 10),
       const Text('Deposit history', style: TextStyle(fontWeight: FontWeight.bold)),
       if (mine.where((e) => e['kind'] == 'deposit').isEmpty) const Text('No deposits'),
       ...mine.where((e) => e['kind'] == 'deposit').map((e) => Text('${dateText(e['date'].toString())} · ${money((e['amount'] as num?) ?? 0)}')),
-      const SizedBox(height: 10),
-      const Text('Bazar history', style: TextStyle(fontWeight: FontWeight.bold)),
-      if (bazarRoles.isEmpty) const Text('No Bazar participation'),
-      ...bazarRoles.map((e) {
-        final purchaser = (e['purchaser'] ?? '').toString().trim();
-        final companions = (e['accompanied'] ?? '').toString().trim();
-        final roleDetail = e['_role'] == 'Purchaser'
-            ? 'Purchased by $name'
-            : 'Purchased by ${purchaser.isEmpty ? 'another member' : purchaser}';
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text('${dateText(e['date'].toString())} · ${e['_role']} · ${money((e['amount'] as num?) ?? 0)} · $roleDetail${companions.isEmpty ? '' : ' · With: $companions'}'),
-        );
-      }),
-      const SizedBox(height: 10),
-      const Text('Transaction history', style: TextStyle(fontWeight: FontWeight.bold)),
-      if (mine.isEmpty && bazarRoles.isEmpty) const Text('No transaction history'),
-      ...([...mine.map((e) => {...e, '_history': e['kind'] == 'meal' ? 'Meal' : 'Deposit'}), ...bazarRoles.map((e) => {...e, '_history': 'Bazar · ${e['_role']}'})]..sort((a,b) => b['date'].toString().compareTo(a['date'].toString()))).map((e) => Text('${dateText(e['date'].toString())} · ${e['_history']} · ${e['title']}')),
     ]))),
     actions: [
-      TextButton.icon(onPressed: () => _exportMemberHistory(name, mine, bazarRoles, deposits, meals), icon: const Icon(Icons.picture_as_pdf), label: const Text('Personal History PDF')),
+      IconButton(tooltip: 'Export personal history PDF', onPressed: () => _exportMemberHistory(name, mine, bazarRoles, deposits, meals), icon: const Icon(Icons.picture_as_pdf)),
       TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
     ],
   ));
@@ -463,11 +453,9 @@ Future<void> _exportMemberHistory(String name, List<Map<String,dynamic>> mine, L
     }
     for (final e in bazarRoles) {
       final purchaser = (e['purchaser'] ?? '').toString().trim();
-      final companions = (e['accompanied'] ?? '').toString().trim();
       final details = [
         e['title'].toString(),
         'Purchaser: ${purchaser.isEmpty ? 'Not recorded' : purchaser}',
-        if (companions.isNotEmpty) 'Accompanied by: $companions',
       ].join(' | ');
       rows.add([dateText(e['date'].toString()), 'BAZAR · ${e['_role']}', details, 'BDT ${((e['amount'] as num?) ?? 0).toStringAsFixed(2)}']);
     }
@@ -479,7 +467,7 @@ Future<void> _exportMemberHistory(String name, List<Map<String,dynamic>> mine, L
       pw.Text('$name · $monthLabel', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
       pw.SizedBox(height: 10), pw.Container(height: 1, color: PdfColors.blueGrey900),
       pw.SizedBox(height: 12),
-      pw.Table(border: pw.TableBorder.all(color: PdfColors.grey300, width: .5), children: [
+      pw.Table(border: pw.TableBorder.all(color: PdfColors.black, width: .35), children: [
         pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColors.grey200), children: ['Date','Activity','Description','Amount / Meals'].map((v) => pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(v, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)))).toList()),
         ...rows.map((r) => pw.TableRow(children: r.map((v) => pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(v, style: pw.TextStyle(fontSize: 8, fontWeight: v.startsWith('BDT ') ? pw.FontWeight.bold : pw.FontWeight.normal)))).toList())),
       ]),
@@ -521,7 +509,6 @@ class _EntryPageState extends State<EntryPage> {
   final titleCtl = TextEditingController();
   final amountCtl = TextEditingController();
   final purchaserCtl = TextEditingController();
-  final accompaniedCtl = TextEditingController();
   late String date;
   int? member;
   String bazarImagePath = '';
@@ -546,7 +533,6 @@ class _EntryPageState extends State<EntryPage> {
     titleCtl.dispose();
     amountCtl.dispose();
     purchaserCtl.dispose();
-    accompaniedCtl.dispose();
     super.dispose();
   }
 
@@ -565,17 +551,6 @@ class _EntryPageState extends State<EntryPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                widget.kind == 'deposit'
-                    ? 'Deposit section'
-                    : widget.kind == 'bazar'
-                        ? 'Bazar section'
-                        : 'Extras section',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              const SizedBox(height: 8),
               Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Export ${widget.title} PDF',onPressed:()=>makeSectionPdf(context,widget.month,widget.kind,rows,members),icon:const Icon(Icons.picture_as_pdf))),
               const SizedBox(height: 8),
               if (widget.kind == 'deposit')
@@ -602,7 +577,7 @@ class _EntryPageState extends State<EntryPage> {
                   decoration: InputDecoration(
                     alignLabelWithHint: widget.kind == 'bazar',
                     labelText: widget.kind == 'bazar' ? 'Bazar description (one item per line)' : 'Extra description',
-                    hintText: widget.kind == 'bazar' ? 'Potatoes - 40\nTomato - 30\nOnion - 40' : null,
+                    hintText: null,
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -617,13 +592,6 @@ class _EntryPageState extends State<EntryPage> {
                   child: TextField(
                     controller: purchaserCtl,
                     decoration: const InputDecoration(labelText: 'Purchaser', border: OutlineInputBorder(), prefixIcon: Icon(Icons.person_outline)),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: TextField(
-                    controller: accompaniedCtl,
-                    decoration: const InputDecoration(labelText: 'Accompanied by (optional, comma-separated)', border: OutlineInputBorder(), prefixIcon: Icon(Icons.group_outlined)),
                   ),
                 ),
               ],
@@ -847,8 +815,6 @@ class _EntryPageState extends State<EntryPage> {
             Text('Date: ${dateText(entry['date'].toString())}'),
             if (isBazar)
               Text('Purchaser: ${(entry['purchaser'] ?? 'Not specified')}'),
-            if (isBazar && (entry['accompanied'] ?? '').toString().trim().isNotEmpty)
-              Text('Accompanied by: ${entry['accompanied']}'),
             const SizedBox(height: 10),
             Text(
               isBazar ? 'Description' : 'Item / Description',
@@ -1008,12 +974,10 @@ class _EntryPageState extends State<EntryPage> {
       memberId: member,
       purchaser: purchaserCtl.text,
       imagePath: bazarImagePath,
-      accompanied: accompaniedCtl.text,
     );
     amountCtl.clear();
     titleCtl.clear();
     purchaserCtl.clear();
-    accompaniedCtl.clear();
     bazarImagePath = '';
     widget.onRefresh();
     setState(() {});
@@ -1653,7 +1617,7 @@ class _MealCalcPageState extends State<MealCalcPage> {
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
 class _MonthlyPageState extends State<MonthlyPage>{String template='Arctic Professional';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
-@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text('${r.balance.toStringAsFixed(2)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
+@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean','OZaholic'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text('${r.balance.toStringAsFixed(2)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
 Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final meals=book['Meal Records'];meals.appendRow([TextCellValue('Date'),TextCellValue('Member'),TextCellValue('Session'),TextCellValue('Meals')]);for(final e in s.entries.where((e)=>e['kind']=='meal')){final m=s.members.where((m)=>m['id']==e['member_id']).toList();meals.appendRow([TextCellValue(e['date'].toString()),TextCellValue(m.isEmpty?'Removed member':m.first['name'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
@@ -1669,8 +1633,9 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   final fmt=DateFormat('MMMM yyyy').format(selected);
   final managerName=await Store.instance.managerName(monthKey(selected));
   // Institutional Ledger: restrained, print-friendly styling used by all reports.
-  final accent=PdfColors.blueGrey900;
-  final pale=PdfColors.grey100;
+  final bool ozaholic = template == 'OZaholic';
+  final accent = ozaholic ? PdfColors.black : PdfColors.blueGrey900;
+  final pale = PdfColors.white;
   final baz=s.entries.where((e)=>e['kind']=='bazar').toList();
   final extras=s.entries.where((e)=>e['kind']=='extra').toList();
   String pdfMoney(num n) => n.toStringAsFixed(2);
@@ -1684,9 +1649,9 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
   String settlement(_MemberRecord r)=>'${pdfMoney(r.balance)}${r.balance<0?' (Due)':''}';
   pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:7),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(text.toUpperCase(),style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent,letterSpacing:.5)),pw.SizedBox(height:4),pw.Container(height:.7,color:PdfColors.grey400)]));
-  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:8,vertical:7),decoration:const pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:PdfColors.grey300,width:.6))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:4),pw.Text(value,style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent))]));
+  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:4,vertical:5),decoration:pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:ozaholic?PdfColors.black:PdfColors.grey300,width:.4))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:ozaholic?PdfColors.black:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:3),pw.Text(value,style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold,color:accent))]));
   pw.Widget dataTable(List<String> headers,List<List<String>> data,{Set<int> boldColumns=const <int>{}}){
-    pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?accent:(shaded?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?PdfColors.white:PdfColors.grey900,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
+    pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?(ozaholic?PdfColors.white:accent):(shaded&&!ozaholic?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?(ozaholic?PdfColors.black:PdfColors.white):PdfColors.black,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
     return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
   }
 
@@ -1791,7 +1756,7 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
         pw.SizedBox(height: 18),
         dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance'], rows.map((r)=>[pdfText(r.name),pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(), boldColumns:{1,3,4,5}),
         pw.SizedBox(height: 16),
-        pw.Container(width: double.infinity, padding: const pw.EdgeInsets.all(12), decoration: pw.BoxDecoration(color: PdfColors.grey100, borderRadius: pw.BorderRadius.circular(6)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('Calculation notes', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 5), pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800))])),
+        pw.Container(width: double.infinity, padding: const pw.EdgeInsets.symmetric(vertical: 8), decoration: pw.BoxDecoration(color: PdfColors.white, border: ozaholic ? const pw.Border(top: pw.BorderSide(color: PdfColors.black, width: .5), bottom: pw.BorderSide(color: PdfColors.black, width: .5)) : null, borderRadius: ozaholic ? null : pw.BorderRadius.circular(6)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('Calculation notes', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 5), pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800))])),
       ],
     ),
   ));
@@ -2001,7 +1966,7 @@ Future<void> makeSectionPdf(
     final headerRow = pw.TableRow(
       children: headers.map((value) {
         return pw.Container(
-          color: PdfColors.cyan800,
+          color: PdfColors.black,
           padding: const pw.EdgeInsets.all(7),
           child: pw.Text(
             value,
@@ -2019,7 +1984,7 @@ Future<void> makeSectionPdf(
       return pw.TableRow(
         children: entry.value.map((value) {
           return pw.Container(
-            color: entry.key.isEven ? PdfColors.white : PdfColors.grey100,
+            color: PdfColors.white,
             padding: const pw.EdgeInsets.all(7),
             child: pw.Text(
               value,
@@ -2036,7 +2001,7 @@ Future<void> makeSectionPdf(
     }).toList();
 
     return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
+      border: pw.TableBorder.all(color: PdfColors.black, width: .35),
       children: [headerRow, ...dataRows],
     );
   }
@@ -2051,7 +2016,7 @@ Future<void> makeSectionPdf(
   } else if (kind == 'bazar') {
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
-      (entry['purchaser'] ?? '').toString() + ((entry['accompanied'] ?? '').toString().trim().isEmpty ? '' : ' (with: ${entry['accompanied']})'),
+      (entry['purchaser'] ?? '').toString(),
       entry['title'].toString(),
       'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
     ]).toList();
@@ -2172,6 +2137,17 @@ Future<void> makeSectionPdf(
           ),
         ),
         pw.SizedBox(height: 14),
+        if (kind == 'deposit') ...[
+          pw.Text('INDIVIDUAL TOTAL DEPOSIT', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+          pw.SizedBox(height: 6),
+          table(['Member', 'Total Deposit'], members.map((m) => [
+            m['name'].toString(),
+            'BDT ${entries.where((e) => e['member_id'] == m['id']).fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
+          ]).toList()),
+          pw.SizedBox(height: 14),
+          pw.Text('DEPOSIT HISTORY', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
+          pw.SizedBox(height: 6),
+        ],
         table(headers, rows),
         ...photoWidgets,
       ],
