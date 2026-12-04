@@ -1677,9 +1677,9 @@ class _MealCalcPageState extends State<MealCalcPage> {
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
 class _MonthlyPageState extends State<MonthlyPage>{String template='B&W';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
-@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['B&W','Arctic Professional','Executive Luxury'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text(r.balance>0?'Will receive ${money(r.balance)}':r.balance<0?'Has to pay ${money(r.balance.abs())}':'Settled',style:TextStyle(color:r.balance>0?(Theme.of(context).brightness==Brightness.dark?const Color(0xff5cf2b0):Colors.green):r.balance<0?(Theme.of(context).brightness==Brightness.dark?const Color(0xffff8585):Colors.red):Theme.of(context).colorScheme.onSurface,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
-Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
-final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
+@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['B&W','Arctic Professional','Executive Luxury'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text(r.balance.toStringAsFixed(2),style:TextStyle(color:r.balance>0?(Theme.of(context).brightness==Brightness.dark?const Color(0xff5cf2b0):Colors.green):r.balance<0?(Theme.of(context).brightness==Brightness.dark?const Color(0xffff8585):Colors.red):Theme.of(context).colorScheme.onSurface,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
+Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue(r.balance.toStringAsFixed(2))]);}
+final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue(r.balance.toStringAsFixed(2))]);}
 final meals=book['Meal Records'];meals.appendRow([TextCellValue('Date'),TextCellValue('Member'),TextCellValue('Session'),TextCellValue('Meals')]);for(final e in s.entries.where((e)=>e['kind']=='meal')){final m=s.members.where((m)=>m['id']==e['member_id']).toList();meals.appendRow([TextCellValue(e['date'].toString()),TextCellValue(m.isEmpty?'Removed member':m.first['name'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
 final baz=book['Bazar Records'];baz.appendRow([TextCellValue('Date'),TextCellValue('Purchaser'),TextCellValue('Description'),TextCellValue('Amount')]);for(final e in s.entries.where((e)=>e['kind']=='bazar')){baz.appendRow([TextCellValue(e['date'].toString()),TextCellValue((e['purchaser']??'').toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
 final extra=book['Extra / Bibid Records'];extra.appendRow([TextCellValue('Date'),TextCellValue('Description'),TextCellValue('Amount')]);for(final e in s.entries.where((e)=>e['kind']=='extra')){extra.appendRow([TextCellValue(e['date'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
@@ -1707,7 +1707,7 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
       .replaceAll('\r\n','\n')
       .replaceAll(RegExp(r'[^\x20-\x7E\n]'), '');
   String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
-  String settlement(_MemberRecord r)=>'${pdfMoney(r.balance)}${r.balance<0?' (Due)':''}';
+  String settlement(_MemberRecord r)=>pdfMoney(r.balance);
   pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:7),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(text.toUpperCase(),style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent,letterSpacing:.5)),pw.SizedBox(height:4),pw.Container(height:.7,color:PdfColors.grey400)]));
   pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:4,vertical:5),decoration:pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:bwTheme?PdfColors.black:PdfColors.grey300,width:.4))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:bwTheme?PdfColors.black:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:3),pw.Text(value,style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold,color:accent))]));
   pw.Widget dataTable(List<String> headers,List<List<String>> data,{Set<int> boldColumns=const <int>{}}){
@@ -2133,6 +2133,9 @@ Future<Uint8List> _buildSectionPdfBytes(
   doc.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
+      pageTheme: pw.PageTheme(
+        buildBackground: (context) => pw.Container(color: PdfColors.white),
+      ),
       margin: const pw.EdgeInsets.all(32),
       header: (ctx) => pw.Align(
         alignment: pw.Alignment.centerRight,
@@ -2223,21 +2226,15 @@ Future<void> makeSectionPdf(
 ) async {
   try {
     final bytes = await _buildSectionPdfBytes(month, kind, entries, members);
-    final savedPath = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save PDF report',
-      fileName: 'MMS_${month}_${kind}_report.pdf',
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-      bytes: bytes,
-    );
     if (!context.mounted) return;
-    if (savedPath == null) {
-      toast(context, 'PDF save cancelled.');
-    } else {
-      toast(context, 'PDF saved successfully.');
-    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _SectionPdfPreviewPage(
+        bytes: bytes,
+        fileName: 'MMS_${month}_${kind}_report.pdf',
+      ),
+    ));
   } catch (error) {
-    if (context.mounted) toast(context, 'PDF save failed: $error');
+    if (context.mounted) toast(context, 'PDF preview failed: $error');
   }
 }
 
@@ -2255,37 +2252,154 @@ Future<void> makeSectionImage(
       throw Exception('The report did not contain any pages.');
     }
 
-    var savedCount = 0;
-    for (var index = 0; index < rasters.length; index++) {
-      final rasterBytes = await rasters[index].toPng();
+    final imagePages = <Uint8List>[];
+    for (final raster in rasters) {
+      final rasterBytes = await raster.toPng();
       final decoded = img.decodeImage(rasterBytes);
       if (decoded == null) {
         throw Exception('Could not convert report page to JPEG.');
       }
-      final jpegBytes = img.encodeJpg(decoded, quality: 92);
-      final pageNumber = (index + 1).toString().padLeft(2, '0');
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save report image page ${index + 1} of ${rasters.length}',
-        fileName: 'MMS_${month}_${kind}_report_$pageNumber.jpg',
-        type: FileType.custom,
-        allowedExtensions: ['jpg', 'jpeg'],
-        bytes: Uint8List.fromList(jpegBytes),
-      );
-      if (savedPath == null) break;
-      savedCount++;
+      // Flatten transparency onto white so JPEG exports never get a black page.
+      final whiteBackground = img.Image(width: decoded.width, height: decoded.height);
+      img.fill(whiteBackground, color: img.ColorRgb8(255, 255, 255));
+      img.compositeImage(whiteBackground, decoded);
+      imagePages.add(Uint8List.fromList(img.encodeJpg(whiteBackground, quality: 92)));
     }
 
     if (!context.mounted) return;
-    if (savedCount == 0) {
-      toast(context, 'Image save cancelled.');
-    } else if (savedCount == rasters.length) {
-      toast(context, 'All $savedCount report image page(s) saved.');
-    } else {
-      toast(context, '$savedCount of ${rasters.length} image page(s) saved.');
-    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _SectionImagePreviewPage(
+        pages: imagePages,
+        month: month,
+        kind: kind,
+      ),
+    ));
   } catch (error) {
-    if (context.mounted) toast(context, 'Image save failed: $error');
+    if (context.mounted) toast(context, 'Image preview failed: $error');
   }
+}
+
+class _SectionPdfPreviewPage extends StatelessWidget {
+  final Uint8List bytes;
+  final String fileName;
+  const _SectionPdfPreviewPage({required this.bytes, required this.fileName});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('PDF Preview')),
+    body: PdfPreview(
+      pdfFileName: fileName,
+      build: (_) async => bytes,
+      allowPrinting: true,
+      allowSharing: true,
+      canChangePageFormat: false,
+      canChangeOrientation: false,
+    ),
+  );
+}
+
+class _SectionImagePreviewPage extends StatefulWidget {
+  final List<Uint8List> pages;
+  final String month;
+  final String kind;
+  const _SectionImagePreviewPage({
+    required this.pages,
+    required this.month,
+    required this.kind,
+  });
+
+  @override
+  State<_SectionImagePreviewPage> createState() => _SectionImagePreviewPageState();
+}
+
+class _SectionImagePreviewPageState extends State<_SectionImagePreviewPage> {
+  int currentPage = 0;
+  bool busy = false;
+
+  Future<void> _saveImages() async {
+    setState(() => busy = true);
+    var savedCount = 0;
+    try {
+      for (var index = 0; index < widget.pages.length; index++) {
+        final pageNumber = (index + 1).toString().padLeft(2, '0');
+        final savedPath = await FilePicker.platform.saveFile(
+          dialogTitle: 'Save report image page ${index + 1} of ${widget.pages.length}',
+          fileName: 'MMS_${widget.month}_${widget.kind}_report_$pageNumber.jpg',
+          type: FileType.custom,
+          allowedExtensions: ['jpg', 'jpeg'],
+          bytes: widget.pages[index],
+        );
+        if (savedPath == null) break;
+        savedCount++;
+      }
+      if (!mounted) return;
+      if (savedCount == widget.pages.length) {
+        toast(context, 'All $savedCount report image page(s) saved.');
+      } else if (savedCount > 0) {
+        toast(context, '$savedCount of ${widget.pages.length} report image page(s) saved.');
+      } else {
+        toast(context, 'Image save cancelled.');
+      }
+    } catch (error) {
+      if (mounted) toast(context, 'Image save failed: $error');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _shareImages() async {
+    setState(() => busy = true);
+    try {
+      final directory = await getTemporaryDirectory();
+      final files = <XFile>[];
+      for (var index = 0; index < widget.pages.length; index++) {
+        final pageNumber = (index + 1).toString().padLeft(2, '0');
+        final file = File(p.join(directory.path,
+            'MMS_${widget.month}_${widget.kind}_report_$pageNumber.jpg'));
+        await file.writeAsBytes(widget.pages[index], flush: true);
+        files.add(XFile(file.path));
+      }
+      await Share.shareXFiles(files, text: 'MMS ${widget.kind} report - ${widget.month}');
+    } catch (error) {
+      if (mounted) toast(context, 'Image sharing failed: $error');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Image Preview (${currentPage + 1}/${widget.pages.length})')),
+    body: PageView.builder(
+      itemCount: widget.pages.length,
+      onPageChanged: (index) => setState(() => currentPage = index),
+      itemBuilder: (_, index) => InteractiveViewer(
+        minScale: 0.5,
+        maxScale: 4,
+        child: Center(
+          child: Image.memory(widget.pages[index], fit: BoxFit.contain),
+        ),
+      ),
+    ),
+    bottomNavigationBar: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          Expanded(child: OutlinedButton.icon(
+            onPressed: busy ? null : _saveImages,
+            icon: const Icon(Icons.download),
+            label: const Text('Save images'),
+          )),
+          const SizedBox(width: 12),
+          Expanded(child: FilledButton.icon(
+            onPressed: busy ? null : _shareImages,
+            icon: const Icon(Icons.share),
+            label: const Text('Share images'),
+          )),
+        ]),
+      ),
+    ),
+  );
 }
 
 String _defaultDate(String month){final now=DateTime.now();return DateFormat('yyyy-MM-dd').format(month==monthKey(now)?now:DateTime.parse('$month-01'));}
