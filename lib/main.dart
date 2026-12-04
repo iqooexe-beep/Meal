@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 import 'package:excel/excel.dart' hide Border;
 import 'package:path_provider/path_provider.dart';
@@ -81,7 +82,7 @@ class _MMSAppState extends State<MMSApp> {
     );
     final shape=RoundedRectangleBorder(borderRadius:BorderRadius.circular(midnight?8:glass?20:20),side:BorderSide(color:midnight?neonBorder:(glass?Colors.white.withOpacity(.75):primary.withOpacity(.12)),width:1));
     return ThemeData(
-      useMaterial3:true,brightness:brightness,colorScheme:scheme,textTheme:themedText,fontFamily:midnight?'Inter':null,
+      useMaterial3:true,brightness:brightness,colorScheme:scheme,textTheme:themedText,fontFamily:midnight?'Inter':null,canvasColor:glass?const Color(0xfff7fbff):null,
       scaffoldBackgroundColor:glass?Colors.transparent:bg,
       appBarTheme:AppBarTheme(backgroundColor:midnight?neonAppBar:(glass?const Color(0x66ffffff):bg.withOpacity(.92)),foregroundColor:text,elevation:0,scrolledUnderElevation:0,titleTextStyle:TextStyle(fontFamily:midnight?'Space Grotesk':null,fontSize:20,fontWeight:FontWeight.w700,color:text)),
       cardTheme:CardThemeData(color:surface,elevation:glass?2:(midnight?0:5),shadowColor:midnight?Colors.transparent:primary.withOpacity(.16),shape:shape,margin:const EdgeInsets.symmetric(vertical:4)),
@@ -112,12 +113,12 @@ class _HomeState extends State<Home> {
   final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.account_balance_wallet_outlined,Icons.shopping_basket_outlined,Icons.restaurant_outlined,Icons.calculate_outlined,Icons.receipt_long_outlined,Icons.table_chart_outlined];
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
-  @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[if(widget.themeName=='Glassy Crystal') Positioned.fill(child:Stack(children:[Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xffdcecf3),Color(0xfff7fbff),Color(0xffd6e7ef)]))),Positioned(top:70,left:-70,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:55,sigmaY:55),child:Container(width:250,height:250,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x8855c5d8))))),Positioned(bottom:100,right:-80,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:65,sigmaY:65),child:Container(width:280,height:280,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x887f9fca)))))])),Scaffold(backgroundColor:widget.themeName=='Glassy Crystal'?Colors.transparent:null,
+  @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[if(widget.themeName=='Glassy Crystal') Positioned.fill(child:Stack(children:[Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xffdcecf3),Color(0xfff7fbff),Color(0xffd6e7ef)]))),Positioned(top:70,left:-70,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:55,sigmaY:55),child:Container(width:250,height:250,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x8855c5d8))))),Positioned(bottom:100,right:-80,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:65,sigmaY:65),child:Container(width:280,height:280,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x887f9fca)))))])),PopScope<void>(canPop:page==0,onPopInvokedWithResult:(didPop,result){if(!didPop&&page!=0)setState(()=>page=0);},child:Scaffold(backgroundColor:widget.themeName=='Glassy Crystal'?Colors.transparent:null,
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.info_outline),title:const Text('About'),subtitle:const Text('App and developer information'),onTap:(){Navigator.pop(context);_showAbout();})),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
-    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; final pages=[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh,onNavigate:(i)=>setState(()=>page=i)),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]; return AnimatedSwitcher(duration:const Duration(milliseconds:220),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.025,0),end:Offset.zero).animate(animation),child:child)),child:KeyedSubtree(key:ValueKey<int>(page),child:pages[page]));}),
+    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; final pages=[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh,onNavigate:(i)=>setState(()=>page=i)),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]; return AnimatedSwitcher(duration:const Duration(milliseconds:220),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:child),child:KeyedSubtree(key:ValueKey<int>(page),child:pages[page]));}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==4?1:page==2?2:0,onDestinationSelected:(i)=>setState(()=>page=[0,4,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.restaurant_outlined),label:'Meals'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
-  )]);
+  ))]);
   void _showAbout() {
     final colors = Theme.of(context).colorScheme;
     showDialog<void>(
@@ -525,7 +526,7 @@ Future<void> _exportMemberHistory(String name, List<Map<String,dynamic>> mine, L
       pw.Text('$name · $monthLabel', style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
       pw.SizedBox(height: 10), pw.Container(height: 1, color: PdfColors.blueGrey900),
       pw.SizedBox(height: 12),
-      pw.Table(border: pw.TableBorder.all(color: PdfColors.black, width: .35), children: [
+      pw.Table(border: pw.TableBorder.all(color: PdfColors.grey500, width: .4), children: [
         pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColors.grey200), children: ['Date','Activity','Description','Amount / Meals'].map((v) => pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(v, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)))).toList()),
         ...rows.map((r) => pw.TableRow(children: r.map((v) => pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(v, style: pw.TextStyle(fontSize: 8, fontWeight: v.startsWith('BDT ') ? pw.FontWeight.bold : pw.FontWeight.normal)))).toList())),
       ]),
@@ -609,7 +610,7 @@ class _EntryPageState extends State<EntryPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Export ${widget.title} PDF',onPressed:()=>makeSectionPdf(context,widget.month,widget.kind,rows,members),icon:const Icon(Icons.picture_as_pdf))),
+              Align(alignment:Alignment.centerRight,child:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'Export ${widget.title} PDF',onPressed:()=>makeSectionPdf(context,widget.month,widget.kind,rows,members),icon:const Icon(Icons.picture_as_pdf)),IconButton(tooltip:'Export ${widget.title} as images',onPressed:()=>makeSectionImage(context,widget.month,widget.kind,rows,members),icon:const Icon(Icons.image_outlined))])),
               const SizedBox(height: 8),
               if (widget.kind == 'deposit')
                 DropdownButtonFormField<int>(
@@ -1120,7 +1121,7 @@ class _MealsPageState extends State<MealsPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Export Meals PDF',onPressed:()=>makeSectionPdf(context,widget.month,'meal',rows,widget.members),icon:const Icon(Icons.picture_as_pdf))),
+              Align(alignment:Alignment.centerRight,child:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(tooltip:'Export Meals PDF',onPressed:()=>makeSectionPdf(context,widget.month,'meal',rows,widget.members),icon:const Icon(Icons.picture_as_pdf)),IconButton(tooltip:'Export Meals as images',onPressed:()=>makeSectionImage(context,widget.month,'meal',rows,widget.members),icon:const Icon(Icons.image_outlined))])),
               Row(
                 children: [
                   const Spacer(),
@@ -1992,8 +1993,30 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
 }
 
-Future<void> makeSectionPdf(
-  BuildContext context,
+Future<pw.Font?> _loadSectionReportFont() async {
+  // Android's bundled Noto Bengali system font contains the Taka symbol.
+  // Use it when present; keep a readable BDT fallback on unusual Android builds.
+  const candidates = [
+    '/system/fonts/NotoSansBengali-VF.ttf',
+    '/system/fonts/NotoSansBengaliUI-VF.ttf',
+    '/system/fonts/NotoSansBengali-Regular.ttf',
+    '/system/fonts/NotoSansBengaliUI-Regular.ttf',
+  ];
+  for (final fontPath in candidates) {
+    final file = File(fontPath);
+    if (await file.exists()) {
+      try {
+        final bytes = await file.readAsBytes();
+        return pw.Font.ttf(ByteData.sublistView(bytes));
+      } catch (_) {
+        // Try the next system font variant.
+      }
+    }
+  }
+  return null;
+}
+
+Future<Uint8List> _buildSectionPdfBytes(
   String month,
   String kind,
   List<Map<String, dynamic>> entries,
@@ -2001,12 +2024,14 @@ Future<void> makeSectionPdf(
 ) async {
   final selected = DateTime.parse('$month-01');
   final fmt = DateFormat('MMMM yyyy').format(selected);
+  final takaFont = await _loadSectionReportFont();
+  final currencyPrefix = takaFont == null ? 'BDT ' : '৳';
   final manager = await Store.instance.managerName(month);
   final total = entries.fold<double>(
     0,
     (sum, entry) => sum + ((entry['amount'] as num?)?.toDouble() ?? 0),
   );
-  final doc = pw.Document();
+  final doc = pw.Document(theme: takaFont == null ? null : pw.ThemeData.withFont(base: takaFont, bold: takaFont));
   final title = kind == 'deposit'
       ? 'DEPOSIT RECORDS'
       : kind == 'bazar'
@@ -2024,12 +2049,12 @@ Future<void> makeSectionPdf(
     final headerRow = pw.TableRow(
       children: headers.map((value) {
         return pw.Container(
-          color: PdfColors.black,
-          padding: const pw.EdgeInsets.all(7),
+          color: PdfColors.white,
+          padding: const pw.EdgeInsets.all(6),
           child: pw.Text(
             value,
             style: pw.TextStyle(
-              color: PdfColors.white,
+              color: PdfColors.black,
               fontWeight: pw.FontWeight.bold,
               fontSize: 9,
             ),
@@ -2043,12 +2068,12 @@ Future<void> makeSectionPdf(
         children: entry.value.map((value) {
           return pw.Container(
             color: PdfColors.white,
-            padding: const pw.EdgeInsets.all(7),
+            padding: const pw.EdgeInsets.all(6),
             child: pw.Text(
               value,
               style: pw.TextStyle(
                 fontSize: 8,
-                fontWeight: value.startsWith('BDT ')
+                fontWeight: value.startsWith('৳') || value.startsWith('BDT ')
                     ? pw.FontWeight.bold
                     : pw.FontWeight.normal,
               ),
@@ -2059,7 +2084,7 @@ Future<void> makeSectionPdf(
     }).toList();
 
     return pw.Table(
-      border: pw.TableBorder.all(color: PdfColors.black, width: .35),
+      border: pw.TableBorder.all(color: PdfColors.grey500, width: .4),
       children: [headerRow, ...dataRows],
     );
   }
@@ -2069,14 +2094,14 @@ Future<void> makeSectionPdf(
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       memberName(entry['member_id']),
-      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
     ]).toList();
   } else if (kind == 'bazar') {
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       (entry['purchaser'] ?? '').toString(),
       entry['title'].toString(),
-      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
     ]).toList();
   } else if (kind == 'meal') {
     rows = members.map((member) {
@@ -2089,7 +2114,7 @@ Future<void> makeSectionPdf(
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       entry['title'].toString(),
-      'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
     ]).toList();
   }
 
@@ -2154,18 +2179,18 @@ Future<void> makeSectionPdf(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text('MMS  /  MEAL MANAGEMENT SYSTEM',
-                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700,
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.black,
                     fontWeight: pw.FontWeight.bold, letterSpacing: 1)),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 5),
             pw.Text(title.toUpperCase(),
-                style: pw.TextStyle(fontSize: 20, color: PdfColors.blueGrey900,
+                style: pw.TextStyle(fontSize: 13, color: PdfColors.black,
                     fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 4),
-            pw.Text(fmt, style: pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.Text(fmt, style: pw.TextStyle(fontSize: 8, color: PdfColors.grey800)),
             pw.SizedBox(height: 4),
             pw.Text('Prepared by: ${manager.isEmpty ? 'Not set' : manager}',
-                style: pw.TextStyle(fontSize: 9, color: PdfColors.grey800)),
-            pw.SizedBox(height: 9),
+                style: pw.TextStyle(fontSize: 8, color: PdfColors.grey800)),
+            pw.SizedBox(height: 5),
           ],
         ),
         pw.SizedBox(height: 12),
@@ -2186,7 +2211,7 @@ Future<void> makeSectionPdf(
               pw.Text(
                 kind == 'meal'
                     ? '${total.toStringAsFixed(1)} meals'
-                    : 'BDT ${total.toStringAsFixed(2)}',
+                    : '${currencyPrefix}${total.toStringAsFixed(2)}',
                 style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
                     color: PdfColors.black),
               ),
@@ -2199,7 +2224,7 @@ Future<void> makeSectionPdf(
           pw.SizedBox(height: 6),
           table(['Member', 'Total Deposit'], members.map((m) => [
             m['name'].toString(),
-            'BDT ${entries.where((e) => e['member_id'] == m['id']).fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
+            '${currencyPrefix}${entries.where((e) => e['member_id'] == m['id']).fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
           ]).toList()),
           pw.SizedBox(height: 14),
           pw.Text('DEPOSIT HISTORY', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
@@ -2211,10 +2236,60 @@ Future<void> makeSectionPdf(
     ),
   );
 
-  await Printing.layoutPdf(
-    onLayout: (_) => doc.save(),
-    name: 'MMS_${month}_${kind}_report.pdf',
-  );
+  return doc.save();
+}
+
+
+Future<void> makeSectionPdf(
+  BuildContext context,
+  String month,
+  String kind,
+  List<Map<String, dynamic>> entries,
+  List<Map<String, dynamic>> members,
+) async {
+  try {
+    final bytes = await _buildSectionPdfBytes(month, kind, entries, members);
+    await Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'MMS_${month}_${kind}_report.pdf',
+    );
+  } catch (error) {
+    if (context.mounted) toast(context, 'PDF export failed: $error');
+  }
+}
+
+Future<void> makeSectionImage(
+  BuildContext context,
+  String month,
+  String kind,
+  List<Map<String, dynamic>> entries,
+  List<Map<String, dynamic>> members,
+) async {
+  try {
+    final pdfBytes = await _buildSectionPdfBytes(month, kind, entries, members);
+    final rasters = await Printing.raster(pdfBytes, dpi: 144).toList();
+    if (rasters.isEmpty) throw Exception('The report did not contain any pages.');
+    final directory = await getTemporaryDirectory();
+    final files = <XFile>[];
+    for (var index = 0; index < rasters.length; index++) {
+      final png = await rasters[index].toPng();
+      final file = File(p.join(
+        directory.path,
+        'MMS_${month}_${kind}_report_${(index + 1).toString().padLeft(2, '0')}.png',
+      ));
+      await file.writeAsBytes(png, flush: true);
+      files.add(XFile(file.path, mimeType: 'image/png'));
+    }
+    await Share.shareXFiles(
+      files,
+      text: 'MMS ${kind == 'meal' ? 'Meals' : kind} report · $month',
+    );
+    if (context.mounted) {
+      toast(context, 'Image report prepared (${files.length} page${files.length == 1 ? '' : 's'}).');
+    }
+  } catch (error) {
+    if (context.mounted) toast(context, 'Image export failed: $error');
+  }
 }
 
 String _defaultDate(String month){final now=DateTime.now();return DateFormat('yyyy-MM-dd').format(month==monthKey(now)?now:DateTime.parse('$month-01'));}
