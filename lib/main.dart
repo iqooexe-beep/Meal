@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 import 'package:excel/excel.dart' hide Border;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -27,20 +28,43 @@ String dateText(String s) => DateFormat('dd MMM yyyy').format(DateTime.parse(s))
 class MMSApp extends StatefulWidget { const MMSApp({super.key}); @override State<MMSApp> createState()=>_MMSAppState(); }
 class _MMSAppState extends State<MMSApp> {
   int themeIndex = 0;
-  static const themeNames = ['Ocean Blue', 'Mac Glass', 'Monochrome', 'Aurora'];
+  static const themeNames = ['Ocean Blue', 'Pure Black', 'Glassy Crystal'];
   @override void initState(){super.initState();_loadTheme();}
-  Future<void> _loadTheme() async { final p=await SharedPreferences.getInstance(); if(mounted)setState(()=>themeIndex=(p.getInt('theme_index') ?? (p.getBool('dark_mode')==true ? 1 : 0)).clamp(0,3).toInt()); }
-  Future<void> cycleTheme() async { setState(()=>themeIndex=(themeIndex+1)%4); final p=await SharedPreferences.getInstance(); await p.setInt('theme_index',themeIndex); await p.setBool('dark_mode',themeIndex==1); }
+  Future<void> _loadTheme() async {
+    final p=await SharedPreferences.getInstance();
+    if(mounted) setState(()=>themeIndex=(p.getInt('theme_index') ?? 0).clamp(0,2).toInt());
+  }
+  Future<void> cycleTheme() async {
+    setState(()=>themeIndex=(themeIndex+1)%3);
+    final p=await SharedPreferences.getInstance();
+    await p.setInt('theme_index',themeIndex);
+    await p.setBool('dark_mode',themeIndex==1);
+  }
   ThemeData _buildTheme(){
-    final Color primary, secondary, bg, surface, text; final Brightness brightness;
+    final Color primary, secondary, bg, surface, text;
+    final Brightness brightness;
     switch(themeIndex){
-      case 1: primary=const Color(0xffb7e7ff); secondary=const Color(0xff8bc8ee); bg=const Color(0xff101b2b); surface=const Color(0x883c5870); text=const Color(0xfff3f8ff); brightness=Brightness.dark; break;
-      case 2: primary=const Color(0xff343434); secondary=const Color(0xff777777); bg=const Color(0xffeeeeee); surface=const Color(0xfffafafa); text=const Color(0xff171717); brightness=Brightness.light; break;
-      case 3: primary=const Color(0xffa78bfa); secondary=const Color(0xff40d9c2); bg=const Color(0xff10152b); surface=const Color(0xdd202b49); text=const Color(0xfff3f4ff); brightness=Brightness.dark; break;
-      default: primary=const Color(0xff087e9b); secondary=const Color(0xff00a9c7); bg=const Color(0xffedf7fb); surface=const Color(0xddffffff); text=const Color(0xff092b45); brightness=Brightness.light;
+      case 1:
+        primary=const Color(0xffeeeeee); secondary=const Color(0xffaaaaaa);
+        bg=const Color(0xff000000); surface=const Color(0xff111111);
+        text=const Color(0xfff5f5f5); brightness=Brightness.dark; break;
+      case 2:
+        primary=const Color(0xff087e9b); secondary=const Color(0xff55c5d8);
+        bg=const Color(0xffdcecf3); surface=const Color(0x99ffffff);
+        text=const Color(0xff092b45); brightness=Brightness.light; break;
+      default:
+        primary=const Color(0xff087e9b); secondary=const Color(0xff00a9c7);
+        bg=const Color(0xffedf7fb); surface=const Color(0xddffffff);
+        text=const Color(0xff092b45); brightness=Brightness.light;
     }
     final scheme=ColorScheme.fromSeed(seedColor:primary,primary:primary,secondary:secondary,brightness:brightness,surface:surface,onSurface:text);
-    return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:scheme,scaffoldBackgroundColor:bg, appBarTheme:AppBarTheme(backgroundColor:themeIndex==1?const Color(0x554e6c83):bg.withOpacity(.92),foregroundColor:text,elevation:0,scrolledUnderElevation:0),cardTheme:CardThemeData(color:surface,elevation:themeIndex==1||themeIndex==3?12:5,shadowColor:primary.withOpacity(.22),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(22),side:BorderSide(color:brightness==Brightness.dark?Colors.white24:primary.withOpacity(.12),width:1.1))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:brightness==Brightness.dark?surface:Colors.white.withOpacity(.85),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))),navigationBarTheme:NavigationBarThemeData(backgroundColor:surface,indicatorColor:primary.withOpacity(.18),labelTextStyle:WidgetStatePropertyAll(TextStyle(color:text))));
+    final glass=themeIndex==2;
+    return ThemeData(useMaterial3:true,brightness:brightness,colorScheme:scheme,
+      scaffoldBackgroundColor:glass?Colors.transparent:bg,
+      appBarTheme:AppBarTheme(backgroundColor:glass?const Color(0x66ffffff):bg.withOpacity(.92),foregroundColor:text,elevation:0,scrolledUnderElevation:0),
+      cardTheme:CardThemeData(color:surface,elevation:glass?2:(themeIndex==1?0:5),shadowColor:primary.withOpacity(.16),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:glass?Colors.white.withOpacity(.75):(brightness==Brightness.dark?Colors.white12:primary.withOpacity(.12)),width:1))),
+      inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:glass?const Color(0x66ffffff):(brightness==Brightness.dark?surface:Colors.white.withOpacity(.85)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))),
+      navigationBarTheme:NavigationBarThemeData(backgroundColor:glass?const Color(0x88ffffff):surface,indicatorColor:primary.withOpacity(.18),labelTextStyle:WidgetStatePropertyAll(TextStyle(color:text))));
   }
   @override Widget build(BuildContext context)=>MaterialApp(title:'MMS',debugShowCheckedModeBanner:false,theme:_buildTheme(),home:Home(onToggleTheme:cycleTheme,themeName:themeNames[themeIndex]));
 }
@@ -54,10 +78,10 @@ class _HomeState extends State<Home> {
   final icons = const [Icons.dashboard_outlined,Icons.groups_outlined,Icons.account_balance_wallet_outlined,Icons.shopping_basket_outlined,Icons.restaurant_outlined,Icons.calculate_outlined,Icons.receipt_long_outlined,Icons.table_chart_outlined];
   void refresh() => setState((){});
   Future<void> chooseMonth() async { final now=DateTime.now(); final picked=await showDatePicker(context:context,initialDate:selected,firstDate:DateTime(2020),lastDate:DateTime(now.year+5,12,31), helpText:'Choose any date in the month'); if(picked!=null) setState(()=>selected=DateTime(picked.year,picked.month)); }
-  @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[Scaffold(
+  @override Widget build(BuildContext context) => Stack(clipBehavior:Clip.none,children:[if(widget.themeName=='Glassy Crystal') Positioned.fill(child:Stack(children:[Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xffdcecf3),Color(0xfff7fbff),Color(0xffd6e7ef)]))),Positioned(top:70,left:-70,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:55,sigmaY:55),child:Container(width:250,height:250,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x8855c5d8))))),Positioned(bottom:100,right:-80,child:ImageFiltered(imageFilter:ImageFilter.blur(sigmaX:65,sigmaY:65),child:Container(width:280,height:280,decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0x887f9fca)))))])),Scaffold(backgroundColor:widget.themeName=='Glassy Crystal'?Colors.transparent:null,
     appBar:AppBar(title:Text(pages[page],style:const TextStyle(fontWeight:FontWeight.w700)), actions:[TextButton.icon(onPressed:chooseMonth,icon:const Icon(Icons.calendar_month),label:Text(DateFormat('MMM yyyy').format(selected))),const SizedBox(width:6)]),
     drawer:NavigationDrawer(selectedIndex:page,onDestinationSelected:(i){Navigator.pop(context);setState(()=>page=i);},children:[const Padding(padding:EdgeInsets.fromLTRB(28,20,16,12),child:Text('MEAL MANAGEMENT SYSTEM',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:1))),for(int i=0;i<pages.length;i++) NavigationDrawerDestination(icon:Icon(icons[i]),label:Text(pages[i])),const Padding(padding:EdgeInsets.fromLTRB(20,8,20,12),child:Divider()),Padding(padding:const EdgeInsets.fromLTRB(20,0,20,8),child:TextButton.icon(onPressed:(){Navigator.pop(context);widget.onToggleTheme();},icon:const Icon(Icons.contrast),label:Text('Change theme · ${widget.themeName}'),style:TextButton.styleFrom(alignment:Alignment.centerLeft))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.info_outline),title:const Text('About'),subtitle:const Text('App and developer information'),onTap:(){Navigator.pop(context);_showAbout();})),const Padding(padding:EdgeInsets.fromLTRB(28,8,16,4),child:Text('BACKUP & RESTORE',style:TextStyle(fontWeight:FontWeight.bold,letterSpacing:.8))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Export backup'),subtitle:const Text('Save all app data to a file'),onTap:(){Navigator.pop(context);_exportBackup();})),Padding(padding:const EdgeInsets.fromLTRB(16,0,16,12),child:ListTile(leading:const Icon(Icons.restore_outlined),title:const Text('Restore backup'),subtitle:const Text('Replace data from a backup file'),onTap:() async { Navigator.pop(context); await Future<void>.delayed(const Duration(milliseconds: 350)); if (mounted) await _restoreBackup(); })) ]),
-    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; return IndexedStack(index:page,children:[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh,onNavigate:(i)=>setState(()=>page=i)),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]);}),
+    body:FutureBuilder<_Summary>(future:_summary(mk),builder:(c,s){if(!s.hasData)return const Center(child:CircularProgressIndicator()); final sum=s.data!; final pages=[Dashboard(month:mk,selected:selected,summary:sum,onReset:resetMonth,onRefresh:refresh,onNavigate:(i)=>setState(()=>page=i)),MembersPage(month:mk,onRefresh:refresh),EntryPage(month:mk,kind:'deposit',title:'Deposit',members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'bazar',title:'Bazar',onRefresh:refresh),MealsPage(month:mk,members:sum.members,onRefresh:refresh),MealCalcPage(month:mk,members:sum.members,onRefresh:refresh),EntryPage(month:mk,kind:'extra',title:'Extras (Bibid)',onRefresh:refresh),MonthlyPage(month:mk,selected:selected,summary:sum,onRefresh:refresh)]; return AnimatedSwitcher(duration:const Duration(milliseconds:220),switchInCurve:Curves.easeOutCubic,switchOutCurve:Curves.easeInCubic,transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.025,0),end:Offset.zero).animate(animation),child:child)),child:KeyedSubtree(key:ValueKey<int>(page),child:pages[page]));}),
     bottomNavigationBar:NavigationBar(selectedIndex:page==2?1:0,onDestinationSelected:(i)=>setState(()=>page=[0,2][i]),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'Deposit')]),
   )]);
   void _showAbout() {
@@ -1616,8 +1640,8 @@ class _MealCalcPageState extends State<MealCalcPage> {
 }
 
 class MonthlyPage extends StatefulWidget{final String month;final DateTime selected;final _Summary summary;final VoidCallback onRefresh;const MonthlyPage({super.key,required this.month,required this.selected,required this.summary,required this.onRefresh});@override State<MonthlyPage> createState()=>_MonthlyPageState();}
-class _MonthlyPageState extends State<MonthlyPage>{String template='Arctic Professional';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
-@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['Glassy Crystal','Arctic Professional','Executive Luxury','Modern Analytics','Minimal Clean','OZaholic'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text('${r.balance.toStringAsFixed(2)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
+class _MonthlyPageState extends State<MonthlyPage>{String template='B&W';bool exporting=false;List<_MemberRecord> _rows(){final n=widget.summary.members.length;return widget.summary.members.map((m){final id=m['id'] as int;final dep=widget.summary.sumFor('deposit',id),meal=widget.summary.sumFor('meal',id),cost=meal*widget.summary.rate,share=n==0?0.0:widget.summary.extras/n;return _MemberRecord(m['name'].toString(),dep,meal,cost,share,dep-cost-share);}).toList();}
+@override Widget build(BuildContext context){final s=widget.summary,rows=_rows();return ListView(padding:const EdgeInsets.all(16),children:[Text(DateFormat('MMMM yyyy').format(widget.selected),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('Meal rate: ${s.rate.toStringAsFixed(2)}'),const SizedBox(height:12),Row(children:[Expanded(child:FilledButton.icon(onPressed:exporting?null:()=>_exportExcel(s,rows),icon:const Icon(Icons.table_view),label:const Text('Export Excel'))),const SizedBox(width:8),Expanded(child:FilledButton.tonalIcon(onPressed:()=>makePdf(context,widget.selected,s,rows,template),icon:const Icon(Icons.picture_as_pdf),label:const Text('Export PDF')))]),const SizedBox(height:12),DropdownButtonFormField<String>(value:template,decoration:const InputDecoration(labelText:'PDF design template'),items:const ['B&W','Arctic Professional','Executive Luxury'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>template=v??template)),const SizedBox(height:12),if(rows.isEmpty)const _Empty('Add members and records to see the monthly report.'),SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(columns:const [DataColumn(label:Text('Member')),DataColumn(label:Text('Deposit')),DataColumn(label:Text('Meals')),DataColumn(label:Text('Meal cost')),DataColumn(label:Text('Bibid share')),DataColumn(label:Text('Balance'))],rows:rows.map((r)=>DataRow(cells:[DataCell(Text(r.name)),DataCell(Text(r.deposit.toStringAsFixed(2))),DataCell(Text(r.meals.toStringAsFixed(1))),DataCell(Text(r.cost.toStringAsFixed(2))),DataCell(Text(r.share.toStringAsFixed(2))),DataCell(Text('${r.balance.toStringAsFixed(2)}${r.balance < 0 ? ' (Due)' : ''}',style:TextStyle(color:r.balance>=0?Colors.green:Colors.red,fontWeight:FontWeight.bold)))] )).toList())),const SizedBox(height:18),Text('Calculation notes',style:Theme.of(context).textTheme.titleMedium),const Text('Meal cost = member meals × meal rate. Bibid share = total extras ÷ number of members. Balance = deposit − meal cost − Bibid share. Negative balance: member pays. Positive balance: member receives.')]);}
 Future<void> _exportExcel(_Summary s,List<_MemberRecord> rows)async{try{final book=Excel.createExcel();book.rename('Sheet1','Monthly Summary');final summary=book['Monthly Summary'];summary.appendRow([TextCellValue('MMS · MONTHLY SUMMARY')]);summary.appendRow([TextCellValue('Month'),TextCellValue(DateFormat('MMMM yyyy').format(widget.selected))]);summary.appendRow([TextCellValue('Total Meals'),DoubleCellValue(s.meals)]);summary.appendRow([TextCellValue('Total Deposits'),DoubleCellValue(s.deposits)]);summary.appendRow([TextCellValue('Total Bazar'),DoubleCellValue(s.bazar)]);summary.appendRow([TextCellValue('Total Extra / Bibid'),DoubleCellValue(s.extras)]);summary.appendRow([TextCellValue('Meal Rate'),DoubleCellValue(s.rate)]);summary.appendRow([TextCellValue('Member'),TextCellValue('Deposit'),TextCellValue('Meals'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){summary.appendRow([TextCellValue(r.name),DoubleCellValue(r.deposit),DoubleCellValue(r.meals),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final details=book['Member Details'];details.appendRow([TextCellValue('Member'),TextCellValue('Total Meals'),TextCellValue('Total Deposits'),TextCellValue('Meal Cost'),TextCellValue('Bibid Share'),TextCellValue('Balance')]);for(final r in rows){details.appendRow([TextCellValue(r.name),DoubleCellValue(r.meals),DoubleCellValue(r.deposit),DoubleCellValue(r.cost),DoubleCellValue(r.share),TextCellValue('${r.balance.toStringAsFixed(2)}${r.balance<0?' (Due)':''}')]);}
 final meals=book['Meal Records'];meals.appendRow([TextCellValue('Date'),TextCellValue('Member'),TextCellValue('Session'),TextCellValue('Meals')]);for(final e in s.entries.where((e)=>e['kind']=='meal')){final m=s.members.where((m)=>m['id']==e['member_id']).toList();meals.appendRow([TextCellValue(e['date'].toString()),TextCellValue(m.isEmpty?'Removed member':m.first['name'].toString()),TextCellValue(e['title'].toString()),DoubleCellValue((e['amount'] as num).toDouble())]);}
@@ -1628,13 +1652,13 @@ final bytes=book.encode();if(bytes==null)throw Exception('Workbook encoding fail
 
 class _MemberRecord{final String name;final double deposit,meals,cost,share,balance;_MemberRecord(this.name,this.deposit,this.meals,this.cost,this.share,this.balance);}
 
-Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_MemberRecord> rows,[String template='Arctic Professional'])async{
+Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_MemberRecord> rows,[String template='B&W'])async{
   final doc=pw.Document();
   final fmt=DateFormat('MMMM yyyy').format(selected);
   final managerName=await Store.instance.managerName(monthKey(selected));
   // Institutional Ledger: restrained, print-friendly styling used by all reports.
-  final bool ozaholic = template == 'OZaholic';
-  final accent = ozaholic ? PdfColors.black : PdfColors.blueGrey900;
+  final bool bwTheme = template == 'B&W';
+  final accent = bwTheme ? PdfColors.black : (template == 'Executive Luxury' ? PdfColor.fromInt(0xff17243a) : PdfColor.fromInt(0xff087e9b));
   final pale = PdfColors.white;
   final baz=s.entries.where((e)=>e['kind']=='bazar').toList();
   final extras=s.entries.where((e)=>e['kind']=='extra').toList();
@@ -1649,10 +1673,10 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   String memberName(dynamic id){final m=s.members.where((x)=>x['id']==id).toList();return pdfText(m.isEmpty?'Removed member':m.first['name'].toString());}
   String settlement(_MemberRecord r)=>'${pdfMoney(r.balance)}${r.balance<0?' (Due)':''}';
   pw.Widget heading(String text)=>pw.Padding(padding:const pw.EdgeInsets.only(top:18,bottom:7),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(text.toUpperCase(),style:pw.TextStyle(fontSize:11,fontWeight:pw.FontWeight.bold,color:accent,letterSpacing:.5)),pw.SizedBox(height:4),pw.Container(height:.7,color:PdfColors.grey400)]));
-  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:4,vertical:5),decoration:pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:ozaholic?PdfColors.black:PdfColors.grey300,width:.4))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:ozaholic?PdfColors.black:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:3),pw.Text(value,style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold,color:accent))]));
+  pw.Widget infoCard(String label,String value)=>pw.Container(padding:const pw.EdgeInsets.symmetric(horizontal:4,vertical:5),decoration:pw.BoxDecoration(border:pw.Border(bottom:pw.BorderSide(color:bwTheme?PdfColors.black:PdfColors.grey300,width:.4))),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[pw.Text(label,style:pw.TextStyle(fontSize:7.5,color:bwTheme?PdfColors.black:PdfColors.grey700,fontWeight:pw.FontWeight.bold)),pw.SizedBox(height:3),pw.Text(value,style:pw.TextStyle(fontSize:10,fontWeight:pw.FontWeight.bold,color:accent))]));
   pw.Widget dataTable(List<String> headers,List<List<String>> data,{Set<int> boldColumns=const <int>{}}){
-    pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?(ozaholic?PdfColors.white:accent):(shaded&&!ozaholic?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?(ozaholic?PdfColors.black:PdfColors.white):PdfColors.black,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
-    return pw.Table(border:pw.TableBorder.all(color:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
+    pw.Widget cell(String value,{bool header=false,bool bold=false,bool shaded=false})=>pw.Container(width:double.infinity,padding:const pw.EdgeInsets.symmetric(horizontal:7,vertical:6),color:header?(bwTheme?PdfColors.white:accent):(shaded&&!bwTheme?PdfColors.grey100:PdfColors.white),child:pw.Text(value,style:pw.TextStyle(fontSize:8,color:header?(bwTheme?PdfColors.black:PdfColors.white):PdfColors.black,fontWeight:header||bold?pw.FontWeight.bold:pw.FontWeight.normal)));
+    return pw.Table(border:pw.TableBorder.all(color:bwTheme?PdfColors.black:PdfColors.grey300,width:.5),children:[pw.TableRow(children:[for(final h in headers)cell(h,header:true)]),for(var ri=0;ri<data.length;ri++)pw.TableRow(children:[for(var ci=0;ci<data[ri].length;ci++)cell(data[ri][ci],bold:boldColumns.contains(ci),shaded:ri.isOdd)])]);
   }
 
   final monthDays=DateTime(selected.year,selected.month+1,0).day;
@@ -1756,7 +1780,7 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
         pw.SizedBox(height: 18),
         dataTable(['Member','Deposit','Meals','Meal cost','Bibid share','Balance'], rows.map((r)=>[pdfText(r.name),pdfMoney(r.deposit),r.meals.toStringAsFixed(1),pdfMoney(r.cost),pdfMoney(r.share),settlement(r)]).toList(), boldColumns:{1,3,4,5}),
         pw.SizedBox(height: 16),
-        pw.Container(width: double.infinity, padding: const pw.EdgeInsets.symmetric(vertical: 8), decoration: pw.BoxDecoration(color: PdfColors.white, border: ozaholic ? const pw.Border(top: pw.BorderSide(color: PdfColors.black, width: .5), bottom: pw.BorderSide(color: PdfColors.black, width: .5)) : null, borderRadius: ozaholic ? null : pw.BorderRadius.circular(6)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('Calculation notes', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 5), pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800))])),
+        pw.Container(width: double.infinity, padding: const pw.EdgeInsets.symmetric(vertical: 8), decoration: pw.BoxDecoration(color: PdfColors.white, border: bwTheme ? const pw.Border(top: pw.BorderSide(color: PdfColors.black, width: .5), bottom: pw.BorderSide(color: PdfColors.black, width: .5)) : null, borderRadius: bwTheme ? null : pw.BorderRadius.circular(6)), child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Text('Calculation notes', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 5), pw.Text('Meal cost = member meals x meal rate. Bibid share = total extras divided by number of members. Balance = deposit - meal cost - Bibid share. Negative balance means the member has to pay.', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey800))])),
       ],
     ),
   ));
@@ -2021,12 +2045,12 @@ Future<void> makeSectionPdf(
       'BDT ${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
     ]).toList();
   } else if (kind == 'meal') {
-    rows = entries.map((entry) => [
-      dateText(entry['date'].toString()),
-      memberName(entry['member_id']),
-      entry['title'].toString(),
-      ((entry['amount'] as num?) ?? 0).toStringAsFixed(1),
-    ]).toList();
+    rows = members.map((member) {
+      final memberId = member['id'];
+      final memberMeals = entries.where((entry) => entry['member_id'] == memberId)
+          .fold<double>(0, (sum, entry) => sum + ((entry['amount'] as num?)?.toDouble() ?? 0));
+      return [member['name'].toString(), memberMeals.toStringAsFixed(1)];
+    }).toList();
   } else {
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
@@ -2070,7 +2094,7 @@ Future<void> makeSectionPdf(
       : kind == 'bazar'
           ? ['Date', 'Purchaser', 'Description', 'Amount']
           : kind == 'meal'
-              ? ['Date', 'Member', 'Session', 'Meals']
+              ? ['Member', 'Total Meals']
               : ['Date', 'Description', 'Amount'];
 
   doc.addPage(
@@ -2123,7 +2147,7 @@ Future<void> makeSectionPdf(
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('TOTAL ${kind.toUpperCase()}',
+              pw.Text(kind == 'meal' ? 'TOTAL MEALS' : 'TOTAL ${kind.toUpperCase()}',
                   style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold,
                       color: PdfColors.grey800)),
               pw.Text(
@@ -2131,7 +2155,7 @@ Future<void> makeSectionPdf(
                     ? '${total.toStringAsFixed(1)} meals'
                     : 'BDT ${total.toStringAsFixed(2)}',
                 style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.blueGrey900),
+                    color: PdfColors.black),
               ),
             ],
           ),
