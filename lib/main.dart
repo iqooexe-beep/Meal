@@ -14,6 +14,7 @@ import 'data/store.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:image/image.dart' as img;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1993,29 +1994,6 @@ Future<void> makePdf(BuildContext context,DateTime selected,_Summary s,List<_Mem
   await Printing.layoutPdf(onLayout:(_)=>doc.save(),name:'MMS_${monthKey(selected)}_report.pdf');
 }
 
-Future<pw.Font?> _loadSectionReportFont() async {
-  // Android's bundled Noto Bengali system font contains the Taka symbol.
-  // Use it when present; keep a readable BDT fallback on unusual Android builds.
-  const candidates = [
-    '/system/fonts/NotoSansBengali-VF.ttf',
-    '/system/fonts/NotoSansBengaliUI-VF.ttf',
-    '/system/fonts/NotoSansBengali-Regular.ttf',
-    '/system/fonts/NotoSansBengaliUI-Regular.ttf',
-  ];
-  for (final fontPath in candidates) {
-    final file = File(fontPath);
-    if (await file.exists()) {
-      try {
-        final bytes = await file.readAsBytes();
-        return pw.Font.ttf(ByteData.sublistView(bytes));
-      } catch (_) {
-        // Try the next system font variant.
-      }
-    }
-  }
-  return null;
-}
-
 Future<Uint8List> _buildSectionPdfBytes(
   String month,
   String kind,
@@ -2024,14 +2002,12 @@ Future<Uint8List> _buildSectionPdfBytes(
 ) async {
   final selected = DateTime.parse('$month-01');
   final fmt = DateFormat('MMMM yyyy').format(selected);
-  final takaFont = await _loadSectionReportFont();
-  final currencyPrefix = takaFont == null ? 'BDT ' : '৳';
   final manager = await Store.instance.managerName(month);
   final total = entries.fold<double>(
     0,
     (sum, entry) => sum + ((entry['amount'] as num?)?.toDouble() ?? 0),
   );
-  final doc = pw.Document(theme: takaFont == null ? null : pw.ThemeData.withFont(base: takaFont, bold: takaFont));
+  final doc = pw.Document();
   final title = kind == 'deposit'
       ? 'DEPOSIT RECORDS'
       : kind == 'bazar'
@@ -2073,9 +2049,7 @@ Future<Uint8List> _buildSectionPdfBytes(
               value,
               style: pw.TextStyle(
                 fontSize: 8,
-                fontWeight: value.startsWith('৳') || value.startsWith('BDT ')
-                    ? pw.FontWeight.bold
-                    : pw.FontWeight.normal,
+                fontWeight: pw.FontWeight.normal,
               ),
             ),
           );
@@ -2094,14 +2068,14 @@ Future<Uint8List> _buildSectionPdfBytes(
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       memberName(entry['member_id']),
-      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      ((entry['amount'] as num?) ?? 0).toStringAsFixed(2),
     ]).toList();
   } else if (kind == 'bazar') {
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       (entry['purchaser'] ?? '').toString(),
       entry['title'].toString(),
-      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      ((entry['amount'] as num?) ?? 0).toStringAsFixed(2),
     ]).toList();
   } else if (kind == 'meal') {
     rows = members.map((member) {
@@ -2114,7 +2088,7 @@ Future<Uint8List> _buildSectionPdfBytes(
     rows = entries.map((entry) => [
       dateText(entry['date'].toString()),
       entry['title'].toString(),
-      '${currencyPrefix}${((entry['amount'] as num?) ?? 0).toStringAsFixed(2)}',
+      ((entry['amount'] as num?) ?? 0).toStringAsFixed(2),
     ]).toList();
   }
 
@@ -2129,7 +2103,7 @@ Future<Uint8List> _buildSectionPdfBytes(
             children: [
               pw.SizedBox(height: 14),
               pw.Text(
-                'Bazar list photo · ${dateText(entry['date'].toString())}',
+                'Bazar list photo - ${dateText(entry['date'].toString())}',
                 style: pw.TextStyle(
                   fontWeight: pw.FontWeight.bold,
                   fontSize: 10,
@@ -2163,14 +2137,14 @@ Future<Uint8List> _buildSectionPdfBytes(
       header: (ctx) => pw.Align(
         alignment: pw.Alignment.centerRight,
         child: pw.Text(
-          'MMS · MEAL MANAGEMENT SYSTEM',
+          'MMS - MEAL MANAGEMENT SYSTEM',
           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
         ),
       ),
       footer: (ctx) => pw.Align(
         alignment: pw.Alignment.center,
         child: pw.Text(
-          '$fmt · Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+          '$fmt - Page ${ctx.pageNumber} of ${ctx.pagesCount}',
           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
         ),
       ),
@@ -2211,7 +2185,7 @@ Future<Uint8List> _buildSectionPdfBytes(
               pw.Text(
                 kind == 'meal'
                     ? '${total.toStringAsFixed(1)} meals'
-                    : '${currencyPrefix}${total.toStringAsFixed(2)}',
+                    : total.toStringAsFixed(2),
                 style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold,
                     color: PdfColors.black),
               ),
@@ -2224,7 +2198,7 @@ Future<Uint8List> _buildSectionPdfBytes(
           pw.SizedBox(height: 6),
           table(['Member', 'Total Deposit'], members.map((m) => [
             m['name'].toString(),
-            '${currencyPrefix}${entries.where((e) => e['member_id'] == m['id']).fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2)}',
+            entries.where((e) => e['member_id'] == m['id']).fold<double>(0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0)).toStringAsFixed(2),
           ]).toList()),
           pw.SizedBox(height: 14),
           pw.Text('DEPOSIT HISTORY', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.black)),
@@ -2249,12 +2223,21 @@ Future<void> makeSectionPdf(
 ) async {
   try {
     final bytes = await _buildSectionPdfBytes(month, kind, entries, members);
-    await Printing.layoutPdf(
-      onLayout: (_) async => bytes,
-      name: 'MMS_${month}_${kind}_report.pdf',
+    final savedPath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save PDF report',
+      fileName: 'MMS_${month}_${kind}_report.pdf',
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+      bytes: bytes,
     );
+    if (!context.mounted) return;
+    if (savedPath == null) {
+      toast(context, 'PDF save cancelled.');
+    } else {
+      toast(context, 'PDF saved successfully.');
+    }
   } catch (error) {
-    if (context.mounted) toast(context, 'PDF export failed: $error');
+    if (context.mounted) toast(context, 'PDF save failed: $error');
   }
 }
 
@@ -2268,27 +2251,40 @@ Future<void> makeSectionImage(
   try {
     final pdfBytes = await _buildSectionPdfBytes(month, kind, entries, members);
     final rasters = await Printing.raster(pdfBytes, dpi: 144).toList();
-    if (rasters.isEmpty) throw Exception('The report did not contain any pages.');
-    final directory = await getTemporaryDirectory();
-    final files = <XFile>[];
-    for (var index = 0; index < rasters.length; index++) {
-      final png = await rasters[index].toPng();
-      final file = File(p.join(
-        directory.path,
-        'MMS_${month}_${kind}_report_${(index + 1).toString().padLeft(2, '0')}.png',
-      ));
-      await file.writeAsBytes(png, flush: true);
-      files.add(XFile(file.path, mimeType: 'image/png'));
+    if (rasters.isEmpty) {
+      throw Exception('The report did not contain any pages.');
     }
-    await Share.shareXFiles(
-      files,
-      text: 'MMS ${kind == 'meal' ? 'Meals' : kind} report · $month',
-    );
-    if (context.mounted) {
-      toast(context, 'Image report prepared (${files.length} page${files.length == 1 ? '' : 's'}).');
+
+    var savedCount = 0;
+    for (var index = 0; index < rasters.length; index++) {
+      final rasterBytes = await rasters[index].toPng();
+      final decoded = img.decodeImage(rasterBytes);
+      if (decoded == null) {
+        throw Exception('Could not convert report page to JPEG.');
+      }
+      final jpegBytes = img.encodeJpg(decoded, quality: 92);
+      final pageNumber = (index + 1).toString().padLeft(2, '0');
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save report image page ${index + 1} of ${rasters.length}',
+        fileName: 'MMS_${month}_${kind}_report_$pageNumber.jpg',
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg'],
+        bytes: Uint8List.fromList(jpegBytes),
+      );
+      if (savedPath == null) break;
+      savedCount++;
+    }
+
+    if (!context.mounted) return;
+    if (savedCount == 0) {
+      toast(context, 'Image save cancelled.');
+    } else if (savedCount == rasters.length) {
+      toast(context, 'All $savedCount report image page(s) saved.');
+    } else {
+      toast(context, '$savedCount of ${rasters.length} image page(s) saved.');
     }
   } catch (error) {
-    if (context.mounted) toast(context, 'Image export failed: $error');
+    if (context.mounted) toast(context, 'Image save failed: $error');
   }
 }
 
