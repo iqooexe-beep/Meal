@@ -663,10 +663,18 @@ class _EntryPageState extends State<EntryPage> {
               const SizedBox(height: 10),
               TextField(
                 controller: amountCtl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: widget.kind == 'deposit',
+                ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-]')),
+                  TextInputFormatter.withFunction((oldValue, newValue) {
+                    final value = newValue.text;
+                    return value.isEmpty ||
+                            RegExp(r'^-?\d*\.?\d*$').hasMatch(value)
+                        ? newValue
+                        : oldValue;
+                  }),
                 ],
                 decoration: InputDecoration(
                   labelText: 'Amount (৳)',
@@ -951,8 +959,29 @@ class _EntryPageState extends State<EntryPage> {
                   ),
                 TextField(
                   controller: amount,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: widget.kind == 'deposit',
+                  ),
+                  inputFormatters: widget.kind == 'deposit'
+                      ? [
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            final value = newValue.text;
+                            return value.isEmpty ||
+                                    RegExp(r'^-?\d*\.?\d*$').hasMatch(value)
+                                ? newValue
+                                : oldValue;
+                          }),
+                        ]
+                      : [
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            final value = newValue.text;
+                            return value.isEmpty ||
+                                    RegExp(r'^\d*\.?\d*$').hasMatch(value)
+                                ? newValue
+                                : oldValue;
+                          }),
+                        ],
                   decoration: const InputDecoration(labelText: 'Amount'),
                 ),
                 TextButton.icon(
@@ -1693,14 +1722,21 @@ class SettlementPage extends StatefulWidget {
   final DateTime selected;
   final _Summary summary;
   final VoidCallback onRefresh;
-  const SettlementPage({super.key, required this.month, required this.selected, required this.summary, required this.onRefresh});
+
+  const SettlementPage({
+    super.key,
+    required this.month,
+    required this.selected,
+    required this.summary,
+    required this.onRefresh,
+  });
 
   @override
   State<SettlementPage> createState() => _SettlementPageState();
 }
 
 class _SettlementPageState extends State<SettlementPage> {
-  String _today() => DateFormat('yyyy-MM-dd').format(DateTime.now());
+  bool _busy = false;
 
   List<_MemberRecord> _memberRows() {
     final count = widget.summary.members.length;
@@ -1710,176 +1746,752 @@ class _SettlementPageState extends State<SettlementPage> {
       final meals = widget.summary.sumFor('meal', id);
       final cost = meals * widget.summary.rate;
       final share = count == 0 ? 0.0 : widget.summary.extras / count;
-      return _MemberRecord(member['id'] as int, member['name'].toString(), deposit, meals, cost, share, deposit - cost - share);
+      return _MemberRecord(
+        id,
+        member['name'].toString(),
+        deposit,
+        meals,
+        cost,
+        share,
+        deposit - cost - share,
+      );
     }).toList();
   }
 
-  Future<void> _record(int memberId, String memberName, String action, double maximum) async {
-    final amount = TextEditingController();
-    final date = TextEditingController(text: _today());
-    final result = await showDialog<bool>(
+  double _sumAction(
+    List<Map<String, dynamic>> transactions,
+    int memberId,
+    String action,
+  ) {
+    return transactions
+        .where((entry) =>
+            entry['member_id'] == memberId && entry['action'] == action)
+        .fold<double>(
+          0,
+          (sum, entry) => sum + (entry['amount'] as num).toDouble(),
+        );
+  }
+
+  Future<void> _record(
+    int memberId,
+    String memberName,
+    String action,
+    double maximum,
+  ) async {
+    if (_busy || maximum <= 0) return;
+
+    final amountController = TextEditingController();
+    final monthStart = DateTime.parse('${widget.month}-01');
+    final monthEnd = DateTime(monthStart.year, monthStart.month + 1, 0);
+    final now = DateTime.now();
+    final initialDate =
+        now.isBefore(monthStart) || now.isAfter(monthEnd) ? monthStart : now;
+    final dateController = TextEditingController(
+      text: DateFormat('yyyy-MM-dd').format(initialDate),
+    );
+
+    final amountText = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(action == 'collect' ? 'Collect due · $memberName' : 'Pay extra · $memberName'),
+        title: Text(
+          action == 'collect'
+              ? 'Collect dues'
+              : 'Pay extras',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text('Member: $memberName'),
+            const SizedBox(height: 5),
             Text('Outstanding: ${money(maximum)}'),
             const SizedBox(height: 12),
             TextField(
-              controller: amount,
+              controller: amountController,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-              decoration: const InputDecoration(labelText: 'Amount', border: OutlineInputBorder()),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$')),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Transaction amount',
+                border: OutlineInputBorder(),
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
-              controller: date,
+              controller: dateController,
               readOnly: true,
-              decoration: const InputDecoration(labelText: 'Date', border: OutlineInputBorder(), suffixIcon: Icon(Icons.calendar_month)),
+              decoration: const InputDecoration(
+                labelText: 'Transaction date',
+                border: OutlineInputBorder(),
+                suffixIcon: Icon(Icons.calendar_month),
+              ),
               onTap: () async {
                 final picked = await showDatePicker(
                   context: dialogContext,
-                  initialDate: DateTime.parse('${widget.month}-01'),
-                  firstDate: DateTime.parse('${widget.month}-01'),
-                  lastDate: DateTime(DateTime.parse('${widget.month}-01').year, DateTime.parse('${widget.month}-01').month + 1, 0),
+                  initialDate: DateTime.now().isBefore(monthStart) ||
+                          DateTime.now().isAfter(monthEnd)
+                      ? monthStart
+                      : DateTime.now(),
+                  firstDate: monthStart,
+                  lastDate: monthEnd,
                 );
-                if (picked != null) date.text = DateFormat('yyyy-MM-dd').format(picked);
+                if (picked != null) {
+                  dateController.text =
+                      DateFormat('yyyy-MM-dd').format(picked);
+                }
               },
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, amountController.text.trim()),
+            child: const Text('Continue'),
+          ),
         ],
       ),
     );
-    final value = double.tryParse(amount.text);
-    if (result == true) {
-      if (value == null || value <= 0) {
-        toast(context, 'Enter a valid amount');
-      } else if (value > maximum + 0.0001) {
-        toast(context, 'Amount cannot exceed the outstanding balance');
-      } else {
-        await Store.instance.addSettlementTransaction(widget.month, memberId, action, value, date.text);
+
+    final value = double.tryParse(amountText ?? '');
+    if (amountText == null) {
+      amountController.dispose();
+      dateController.dispose();
+      return;
+    }
+    if (value == null || !value.isFinite || value <= 0) {
+      toast(context, 'Enter a valid amount greater than zero.');
+      amountController.dispose();
+      dateController.dispose();
+      return;
+    }
+    if (value > maximum + 0.000001) {
+      toast(context, 'Amount cannot exceed the outstanding amount.');
+      amountController.dispose();
+      dateController.dispose();
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm settlement'),
+        content: Text(
+          action == 'collect'
+              ? 'Collect ${money(value)} from $memberName?'
+              : 'Pay ${money(value)} to $memberName?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      setState(() => _busy = true);
+      try {
+        await Store.instance.addSettlementTransaction(
+          widget.month,
+          memberId,
+          action,
+          value,
+          dateController.text,
+        );
         widget.onRefresh();
-        if (mounted) setState(() {});
+        if (mounted) {
+          setState(() {});
+          toast(
+            context,
+            action == 'collect'
+                ? 'Collection saved.'
+                : 'Payment saved.',
+          );
+        }
+      } catch (error) {
+        if (mounted) toast(context, 'Could not save settlement: $error');
+      } finally {
+        if (mounted) setState(() => _busy = false);
       }
     }
-    amount.dispose();
-    date.dispose();
+
+    amountController.dispose();
+    dateController.dispose();
+  }
+
+  Future<void> _deleteTransaction(Map<String, dynamic> entry) async {
+    if (_busy) return;
+    final isCollect = entry['action'] == 'collect';
+    final amount = (entry['amount'] as num).toDouble();
+    final member = widget.summary.members
+        .where((item) => item['id'] == entry['member_id'])
+        .toList();
+    final name =
+        member.isEmpty ? 'Removed member' : member.first['name'].toString();
+
+    final approved = await confirm(
+      context,
+      'Delete settlement transaction?',
+      'Delete ${isCollect ? 'collection' : 'payment'} of ${money(amount)} for $name? The outstanding amount and manager cash will be recalculated.',
+    );
+    if (!approved || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await Store.instance.deleteSettlementTransaction(entry['id'] as int);
+      widget.onRefresh();
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) toast(context, 'Could not delete transaction: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _downloadSettlementPdf(
+    List<_MemberRecord> rows,
+    List<Map<String, dynamic>> transactions,
+  ) async {
+    try {
+      final bytes = await _buildSettlementPdfBytes(
+        widget.month,
+        widget.summary,
+        rows,
+        transactions,
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _SectionPdfPreviewPage(
+            bytes: bytes,
+            fileName: 'MMS_${widget.month}_settlement.pdf',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) toast(context, 'Settlement PDF preview failed: $error');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = _memberRows();
+
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: Store.instance.settlementTransactions(widget.month),
       builder: (context, snapshot) {
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final transactions = snapshot.data!;
-        double totalFor(int memberId, String action) => transactions
-            .where((entry) => entry['member_id'] == memberId && entry['action'] == action)
-            .fold(0.0, (sum, entry) => sum + (entry['amount'] as num).toDouble());
-        final collected = transactions.where((e) => e['action'] == 'collect').fold(0.0, (sum, e) => sum + (e['amount'] as num).toDouble());
-        final paid = transactions.where((e) => e['action'] == 'pay').fold(0.0, (sum, e) => sum + (e['amount'] as num).toDouble());
-        final cash = widget.summary.deposits - widget.summary.bazar - widget.summary.extras + collected - paid;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('Could not load settlement: ${snapshot.error}'));
+        }
+
+        final transactions = snapshot.data ?? [];
+        final dues = <_SettlementRow>[];
+        final extras = <_SettlementRow>[];
+
+        var totalDues = 0.0;
+        var totalCollected = 0.0;
+        var totalExtras = 0.0;
+        var totalPaid = 0.0;
+
+        for (final row in rows) {
+          final due = row.balance < 0 ? -row.balance : 0.0;
+          final extra = row.balance > 0 ? row.balance : 0.0;
+          final collected = _sumAction(transactions, row.id, 'collect');
+          final paid = _sumAction(transactions, row.id, 'pay');
+          final remainingDue =
+              (due - collected).clamp(0.0, double.infinity).toDouble();
+          final remainingExtra =
+              (extra - paid).clamp(0.0, double.infinity).toDouble();
+
+          totalDues += due;
+          totalCollected += collected;
+          totalExtras += extra;
+          totalPaid += paid;
+
+          if (due > 0 && remainingDue > 0.000001) {
+            dues.add(_SettlementRow(
+              row: row,
+              total: due,
+              completed: collected,
+              remaining: remainingDue,
+            ));
+          }
+          if (extra > 0 && remainingExtra > 0.000001) {
+            extras.add(_SettlementRow(
+              row: row,
+              total: extra,
+              completed: paid,
+              remaining: remainingExtra,
+            ));
+          }
+        }
+
+        // Original cash is calculated from the existing monthly ledger.
+        // Settlement transactions are added exactly once on top of that base.
+        final managerCash =
+            widget.summary.deposits -
+            widget.summary.bazar -
+            widget.summary.extras +
+            totalCollected -
+            totalPaid;
+        final remainingDues =
+            (totalDues - totalCollected).clamp(0.0, double.infinity).toDouble();
+        final remainingExtras =
+            (totalExtras - totalPaid).clamp(0.0, double.infinity).toDouble();
+
+        Widget settlementTable({
+          required String heading,
+          required List<_SettlementRow> data,
+          required String totalHeading,
+          required String completedHeading,
+          required String action,
+        }) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                heading,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              if (data.isEmpty)
+                _Empty(
+                  action == 'collect'
+                      ? 'No outstanding dues.'
+                      : 'No outstanding extras.',
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: [
+                      const DataColumn(label: Text('Name')),
+                      DataColumn(label: Text(totalHeading)),
+                      DataColumn(label: Text(completedHeading)),
+                      const DataColumn(label: Text('Action')),
+                    ],
+                    rows: data.map((item) {
+                      return DataRow(cells: [
+                        DataCell(Text(item.row.name)),
+                        DataCell(Text(money(item.total))),
+                        DataCell(Text(money(item.completed))),
+                        DataCell(
+                          FilledButton.tonal(
+                            onPressed: _busy
+                                ? null
+                                : () => _record(
+                                      item.row.id,
+                                      item.row.name,
+                                      action,
+                                      item.remaining,
+                                    ),
+                            child: Text(
+                              action == 'collect' ? 'Collect' : 'Pay',
+                            ),
+                          ),
+                        ),
+                      ]);
+                    }).toList(),
+                  ),
+                ),
+            ],
+          );
+        }
+
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(DateFormat('MMMM yyyy').format(widget.selected), style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(
+              DateFormat('MMMM yyyy').format(widget.selected),
+              style: Theme.of(context)
+                  .textTheme
+                  .headlineMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 12),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('REMAINING CASH', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 5),
-                  Text(money(cash), style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text('Collected: ${money(collected)}  ·  Paid: ${money(paid)}'),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'REMAINING CASH',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      money(managerCash),
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Collected: ${money(totalCollected)}  ·  Paid: ${money(totalPaid)}',
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
-            Text('Member settlement', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            if (rows.isEmpty) const _Empty('Add members to manage monthly settlement.'),
-            if (rows.isNotEmpty)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Member')),
-                    DataColumn(label: Text('Settlement')),
-                    DataColumn(label: Text('Collected')),
-                    DataColumn(label: Text('Paid')),
-                    DataColumn(label: Text('Outstanding')),
-                    DataColumn(label: Text('Action')),
-                  ],
-                  rows: rows.map((row) {
-                    final id = row.id;
-                    final due = row.balance < 0 ? -row.balance : 0.0;
-                    final extra = row.balance > 0 ? row.balance : 0.0;
-                    final memberCollected = totalFor(id, 'collect');
-                    final memberPaid = totalFor(id, 'pay');
-                    final outstandingDue = (due - memberCollected).clamp(0.0, double.infinity).toDouble();
-                    final outstandingExtra = (extra - memberPaid).clamp(0.0, double.infinity).toDouble();
-                    final outstanding = due > 0 ? outstandingDue : outstandingExtra;
-                    final status = due > 0 ? 'Due' : extra > 0 ? 'Extra' : 'Settled';
-                    return DataRow(cells: [
-                      DataCell(Text(row.name)),
-                      DataCell(Text(due > 0 ? '${money(due)} Due' : extra > 0 ? '${money(extra)} Extra' : '0')),
-                      DataCell(Text(money(memberCollected))),
-                      DataCell(Text(money(memberPaid))),
-                      DataCell(Text(money(outstanding), style: const TextStyle(fontWeight: FontWeight.bold))),
-                      DataCell(
-                        due > 0 && outstandingDue > 0
-                            ? TextButton(onPressed: () => _record(id, row.name, 'collect', outstandingDue), child: const Text('Collect'))
-                            : extra > 0 && outstandingExtra > 0
-                                ? TextButton(onPressed: () => _record(id, row.name, 'pay', outstandingExtra), child: const Text('Pay'))
-                                : const Text('Done'),
-                      ),
-                    ]);
-                  }).toList(),
-                ),
-              ),
+            settlementTable(
+              heading: 'Dues to Collect:',
+              data: dues,
+              totalHeading: 'Dues',
+              completedHeading: 'Collected',
+              action: 'collect',
+            ),
             const SizedBox(height: 20),
-            Text('Settlement history', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            settlementTable(
+              heading: 'Extras to Pay:',
+              data: extras,
+              totalHeading: 'Extras',
+              completedHeading: 'Paid',
+              action: 'pay',
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _downloadSettlementPdf(rows, transactions),
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Download Settlement PDF'),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Settlement history',
+              style: Theme.of(context)
+                  .textTheme
+                  .titleLarge
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
-            if (transactions.isEmpty) const _Empty('No settlement transactions yet.'),
-            ...transactions.map((entry) {
-              final member = widget.summary.members.where((m) => m['id'] == entry['member_id']).toList();
-              final name = member.isEmpty ? 'Removed member' : member.first['name'].toString();
-              final isCollect = entry['action'] == 'collect';
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(isCollect ? Icons.call_received : Icons.call_made, color: isCollect ? Colors.green : Colors.orange),
-                title: Text('${isCollect ? 'Collected from' : 'Paid to'} $name'),
-                subtitle: Text(dateText(entry['date'].toString())),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(money((entry['amount'] as num).toDouble()), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  IconButton(
-                    tooltip: 'Delete transaction',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () async {
-                      if (await confirm(context, 'Delete settlement record?', 'This will reverse its effect on remaining cash and outstanding settlement.')) {
-                        await Store.instance.deleteSettlementTransaction(entry['id'] as int);
-                        widget.onRefresh();
-                        if (mounted) setState(() {});
-                      }
-                    },
+            if (transactions.isEmpty)
+              const _Empty('No settlement transactions yet.')
+            else
+              ...transactions.map((entry) {
+                final member = widget.summary.members
+                    .where((item) => item['id'] == entry['member_id'])
+                    .toList();
+                final name = member.isEmpty
+                    ? 'Removed member'
+                    : member.first['name'].toString();
+                final isCollect = entry['action'] == 'collect';
+                final createdAt = (entry['created_at'] ?? '').toString();
+                final dateLabel = dateText(entry['date'].toString());
+                final timeLabel = DateTime.tryParse(createdAt) == null
+                    ? ''
+                    : DateFormat('hh:mm a').format(
+                        DateTime.parse(createdAt).toLocal(),
+                      );
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    isCollect ? Icons.call_received : Icons.call_made,
+                    color: isCollect ? Colors.green : Colors.orange,
                   ),
-                ]),
-              );
-            }),
+                  title: Text(
+                    '${isCollect ? 'Collected from' : 'Paid to'} $name',
+                  ),
+                  subtitle: Text(
+                    timeLabel.isEmpty
+                        ? dateLabel
+                        : '$dateLabel · $timeLabel',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        money((entry['amount'] as num).toDouble()),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete transaction',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: _busy
+                            ? null
+                            : () => _deleteTransaction(entry),
+                      ),
+                    ],
+                  ),
+                );
+              }),
           ],
         );
       },
     );
   }
+}
+
+class _SettlementRow {
+  final _MemberRecord row;
+  final double total;
+  final double completed;
+  final double remaining;
+
+  const _SettlementRow({
+    required this.row,
+    required this.total,
+    required this.completed,
+    required this.remaining,
+  });
+}
+
+Future<Uint8List> _buildSettlementPdfBytes(
+  String month,
+  _Summary summary,
+  List<_MemberRecord> rows,
+  List<Map<String, dynamic>> transactions,
+) async {
+  final selected = DateTime.parse('$month-01');
+  final monthLabel = DateFormat('MMMM yyyy').format(selected);
+  final generatedAt = DateFormat('dd MMM yyyy, hh:mm a').format(DateTime.now());
+  final managerName = await Store.instance.managerName(month);
+  String pdfSafe(String value) =>
+      value.replaceAll(RegExp(r'[^\x20-\x7E]'), '');
+
+  double actionTotal(String action) => transactions
+      .where((entry) => entry['action'] == action)
+      .fold<double>(
+        0,
+        (sum, entry) => sum + (entry['amount'] as num).toDouble(),
+      );
+
+  double memberAction(int id, String action) => transactions
+      .where((entry) =>
+          entry['member_id'] == id && entry['action'] == action)
+      .fold<double>(
+        0,
+        (sum, entry) => sum + (entry['amount'] as num).toDouble(),
+      );
+
+  final dues = <List<String>>[];
+  final extras = <List<String>>[];
+  var totalDues = 0.0;
+  var totalExtras = 0.0;
+
+  for (final row in rows) {
+    final due = row.balance < 0 ? -row.balance : 0.0;
+    final extra = row.balance > 0 ? row.balance : 0.0;
+    final collected = memberAction(row.id, 'collect');
+    final paid = memberAction(row.id, 'pay');
+    final remainingDue =
+        (due - collected).clamp(0.0, double.infinity).toDouble();
+    final remainingExtra =
+        (extra - paid).clamp(0.0, double.infinity).toDouble();
+
+    totalDues += due;
+    totalExtras += extra;
+
+    if (due > 0 && remainingDue > 0.000001) {
+      dues.add([
+        pdfSafe(row.name),
+        due.toStringAsFixed(2),
+        collected.toStringAsFixed(2),
+        remainingDue.toStringAsFixed(2),
+      ]);
+    }
+    if (extra > 0 && remainingExtra > 0.000001) {
+      extras.add([
+        pdfSafe(row.name),
+        extra.toStringAsFixed(2),
+        paid.toStringAsFixed(2),
+        remainingExtra.toStringAsFixed(2),
+      ]);
+    }
+  }
+
+  final collected = actionTotal('collect');
+  final paid = actionTotal('pay');
+  final remainingDues =
+      (totalDues - collected).clamp(0.0, double.infinity).toDouble();
+  final remainingExtras =
+      (totalExtras - paid).clamp(0.0, double.infinity).toDouble();
+  final managerCash =
+      summary.deposits -
+      summary.bazar -
+      summary.extras +
+      collected -
+      paid;
+
+  pw.Widget sectionTitle(String value) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 16, bottom: 7),
+        child: pw.Text(
+          value,
+          style: pw.TextStyle(
+            fontSize: 11,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+      );
+
+  pw.Widget table(List<String> headers, List<List<String>> data) {
+    pw.Widget cell(
+      String value, {
+      bool header = false,
+      bool right = false,
+    }) =>
+        pw.Container(
+          alignment:
+              right ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
+          padding: const pw.EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: 6,
+          ),
+          child: pw.Text(
+            value,
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight:
+                  header ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        );
+
+    return pw.Table(
+      border: pw.TableBorder.all(
+        color: PdfColors.grey600,
+        width: 0.5,
+      ),
+      children: [
+        pw.TableRow(
+          children: headers
+              .asMap()
+              .entries
+              .map((entry) => cell(
+                    entry.value,
+                    header: true,
+                    right: entry.key > 0,
+                  ))
+              .toList(),
+        ),
+        if (data.isEmpty)
+          pw.TableRow(
+            children: [
+              cell('No outstanding records.'),
+              for (var i = 1; i < headers.length; i++) cell('', right: true),
+            ],
+          )
+        else
+          ...data.map(
+            (row) => pw.TableRow(
+              children: row
+                  .asMap()
+                  .entries
+                  .map((entry) => cell(
+                        entry.value,
+                        right: entry.key > 0,
+                      ))
+                  .toList(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  final doc = pw.Document();
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(32),
+      pageTheme: pw.PageTheme(
+        buildBackground: (_) => pw.Container(color: PdfColors.white),
+      ),
+      header: (_) => pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Text(
+          'MEAL MANAGEMENT SYSTEM',
+          style: const pw.TextStyle(
+            fontSize: 8,
+            color: PdfColors.grey700,
+          ),
+        ),
+      ),
+      footer: (ctx) => pw.Align(
+        alignment: pw.Alignment.center,
+        child: pw.Text(
+          '$monthLabel - Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+          style: const pw.TextStyle(
+            fontSize: 8,
+            color: PdfColors.grey700,
+          ),
+        ),
+      ),
+      build: (_) => [
+        pw.Text(
+          'Meal Management System',
+          style: pw.TextStyle(
+            fontSize: 17,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 4),
+        pw.Text(
+          'Monthly Settlement Report',
+          style: pw.TextStyle(
+            fontSize: 13,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 5),
+        pw.Text('Month: $monthLabel'),
+        pw.Text('Generated: $generatedAt'),
+        if (managerName.isNotEmpty)
+          pw.Text('Manager: ${pdfSafe(managerName)}'),
+        sectionTitle('Dues to Collect'),
+        table(
+          ['Name', 'Total Dues', 'Collected', 'Remaining'],
+          dues,
+        ),
+        sectionTitle('Extras to Pay'),
+        table(
+          ['Name', 'Total Extras', 'Paid', 'Remaining'],
+          extras,
+        ),
+        sectionTitle('Summary'),
+        table(
+          ['Description', 'Amount'],
+          [
+            ['Total Dues', totalDues.toStringAsFixed(2)],
+            ['Total Collected', collected.toStringAsFixed(2)],
+            ['Remaining Dues', remainingDues.toStringAsFixed(2)],
+            ['Total Extras', totalExtras.toStringAsFixed(2)],
+            ['Total Paid', paid.toStringAsFixed(2)],
+            ['Remaining Extras', remainingExtras.toStringAsFixed(2)],
+            [
+              'Net outstanding settlement',
+              (remainingDues - remainingExtras).toStringAsFixed(2),
+            ],
+            ['Current manager cash balance', managerCash.toStringAsFixed(2)],
+          ],
+        ),
+      ],
+    ),
+  );
+
+  return doc.save();
 }
 
 class _MemberRecord{final int id;final String name;final double deposit,meals,cost,share,balance;_MemberRecord(this.id,this.name,this.deposit,this.meals,this.cost,this.share,this.balance);}
