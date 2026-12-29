@@ -11,7 +11,7 @@ class Store {
   late Database db;
 
   static const String _databaseName = 'mms_database.db';
-  static const int _databaseVersion = 6;
+  static const int _databaseVersion = 7;
 
   Future<String> _databasePath() async {
     return p.join(await getDatabasesPath(), _databaseName);
@@ -33,7 +33,7 @@ class Store {
         await d.execute("CREATE TABLE monthly_settings(month_key TEXT PRIMARY KEY, manager_name TEXT NOT NULL DEFAULT '')");
         await d.execute("ALTER TABLE entries ADD COLUMN image_path TEXT NOT NULL DEFAULT ''");
         await d.execute("ALTER TABLE entries ADD COLUMN accompanied TEXT NOT NULL DEFAULT ''");
-        await d.execute("CREATE TABLE settlement_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, month_key TEXT NOT NULL, member_id INTEGER NOT NULL, action TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL)");
+        await d.execute("CREATE TABLE settlement_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, month_key TEXT NOT NULL, member_id INTEGER NOT NULL, action TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '')");
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -58,6 +58,11 @@ class Store {
         }
         if (oldVersion < 6) {
           await d.execute("CREATE TABLE settlement_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, month_key TEXT NOT NULL, member_id INTEGER NOT NULL, action TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL)");
+        }
+        if (oldVersion < 7) {
+          await d.execute(
+            "ALTER TABLE settlement_transactions ADD COLUMN created_at TEXT NOT NULL DEFAULT ''",
+          );
         }
       },
     );
@@ -307,18 +312,40 @@ class Store {
   Future<List<Map<String, dynamic>>> settlementTransactions(String month) =>
       db.query('settlement_transactions', where: 'month_key=?', whereArgs: [month], orderBy: 'date DESC,id DESC');
 
-  Future<void> addSettlementTransaction(String month, int memberId, String action, double amount, String date) async {
-    await db.insert('settlement_transactions', {
-      'month_key': month,
-      'member_id': memberId,
-      'action': action,
-      'amount': amount,
-      'date': date,
+  Future<void> addSettlementTransaction(
+    String month,
+    int memberId,
+    String action,
+    double amount,
+    String date,
+  ) async {
+    if (action != 'collect' && action != 'pay') {
+      throw ArgumentError.value(action, 'action', 'Expected collect or pay.');
+    }
+    if (!amount.isFinite || amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Amount must be greater than zero.');
+    }
+
+    await db.transaction((txn) async {
+      await txn.insert('settlement_transactions', {
+        'month_key': month,
+        'member_id': memberId,
+        'action': action,
+        'amount': amount,
+        'date': date,
+        'created_at': DateTime.now().toIso8601String(),
+      });
     });
   }
 
   Future<void> deleteSettlementTransaction(int id) async {
-    await db.delete('settlement_transactions', where: 'id=?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      await txn.delete(
+        'settlement_transactions',
+        where: 'id=?',
+        whereArgs: [id],
+      );
+    });
   }
 
   Future<void> reset(String m) async {
